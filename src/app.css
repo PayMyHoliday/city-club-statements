@@ -451,3 +451,20 @@ tr.flash td { background: var(--sel); transition: background 1.5s; }
 .b24 summary { cursor: pointer; color: var(--teal); }
 .b24-cmp { margin-top: 8px; font-size: 13px; background: var(--input); border-radius: 8px; padding: 8px 10px; }
 @media (max-width: 640px) { .b24-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Team screen and the "View as" preview bar */
+.team { display: grid; gap: 12px; }
+.team-card.off { opacity: .7; }
+.team-card h2 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.perm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.perm { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; background: var(--panel); }
+.perm.on { border-color: var(--teal); background: var(--hover); }
+.perm.dim { opacity: .6; }
+.perm input { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--teal); flex: none; }
+.perm b { display: block; font-size: 13px; }
+.perm small { display: block; font-size: 11px; color: var(--muted); line-height: 1.35; }
+.pv-bar { position: sticky; top: var(--top-h, 0px); z-index: 4; background: var(--sand); border-bottom: 2px solid var(--brand); padding: 10px 20px; color: var(--fg); }
+.pv-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: 13px; }
+.pv-act { display: flex; gap: 8px; flex-wrap: wrap; }
+.pv-perms { margin-top: 10px; max-height: 50vh; overflow-y: auto; }
+@media (max-width: 980px) { .pv-bar { padding: 10px 16px; position: static; } }

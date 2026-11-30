@@ -6,33 +6,53 @@ rules_version = '2';
 // The accounts login can also edit owners' statement emails (contacts).
 // The mailer (accounts@) can only read the email outbox and mark emails sent,
 // and save live revenue from Beds24 (the beds24 folder).
+//
+// Team (team/{email}, set on the office's Team screen): plain fields
+// { role: 'accounts' | 'office', active, perms: { expenses, deal, changeovers, final, email, owners, onboard, invoice } }.
+// No team doc = everything on, as before. active == false = no access at all.
+// The two office emails below always keep full access, whatever the Team screen says.
 service cloud.firestore {
   match /databases/{database}/documents {
     function email() { return request.auth != null && request.auth.token.email != null ? request.auth.token.email.lower() : ''; }
-    function office() { return email() in ['OFFICE_EMAIL']; }
+    function teamDoc() { return /databases/$(database)/documents/team/$(email()); }
+    function member() { return email() != '' && exists(teamDoc()); }
+    function tm() { return get(teamDoc()).data; }
+    function active() { return !member() || tm().get('active', true) == true; }
+    function office() { return email() in ['OFFICE_EMAIL'] || (member() && tm().get('role', '') == 'office' && tm().get('active', true) == true); }
     function mailer() { return email() == 'accounts@thehappyhomeza.com'; }
-    function accounts() { return email() in ['ACCOUNTS_EMAIL']; }
+    function accounts() { return active() && (email() in ['ACCOUNTS_EMAIL'] || (member() && tm().get('role', '') == 'accounts')); }
+    // one switch on the Team screen (no team doc yet = on)
+    function can(p) { return accounts() && (!member() || tm().get('perms', {}).get(p, true) == true); }
 
     match /{document=**} {
       allow read, write: if office();
     }
+    // each person may read their own switches, so their screen shows the right tabs
+    match /team/{id} {
+      allow read: if id == email();
+    }
+    // the month's unit list (no revenue): every accounts login reads it
     match /exp/{rest=**} {
-      allow read, write: if office() || accounts();
+      allow read: if accounts();
+    }
+    // a unit's expenses, deal change and changeover count; the office checks each switch again when it takes them in
+    match /exp/{month}/units/{acc} {
+      allow write: if can('expenses') || can('deal') || can('changeovers');
     }
     match /months/{month}/statements/{acc} {
-      allow read: if accounts() && resource.data.ownerFinal == true;
+      allow read: if can('final') && resource.data.ownerFinal == true;
     }
     // owner names, units and statement emails only (no bank details or terms)
     match /contacts/{id} {
-      allow read, write: if office() || accounts();
+      allow read, write: if can('owners') || (can('email') && can('final'));
     }
     // the email outbox: the mailer script (signed in as accounts@) reads it and marks emails sent
     // accounts can also queue emails, see their status and cancel one that has not gone yet
     match /outbox/{id} {
-      allow read: if mailer() || accounts();
-      allow create: if accounts() && request.resource.data.status == 'queued';
+      allow read: if mailer() || can('final');
+      allow create: if can('email') && can('final') && request.resource.data.status == 'queued';
       allow update: if (mailer() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'sentAt', 'error', 'pdf']))
-        || (accounts() && resource.data.status == 'queued' && request.resource.data.status == 'cancelled' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'pdf']));
+        || (can('email') && can('final') && resource.data.status == 'queued' && request.resource.data.status == 'cancelled' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'pdf']));
     }
     // live revenue from Beds24: the sync script (signed in as accounts@, same as the mailer) saves bookings here.
     // Only the office and the script can read it, so revenue never reaches the accounts login.
@@ -41,7 +61,7 @@ service cloud.firestore {
     }
     // the email wording set in Email settings (accounts only reads it)
     match /config/mail {
-      allow read: if accounts();
+      allow read: if can('email');
     }
   }
 }
