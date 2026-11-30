@@ -885,6 +885,6 @@ async function zipStatements(list, id) {
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
 }
 
-window.HH = { beds24Revenue, beds24Totals, isBookingCom, partTurnover, addUnit, loadAddedUnits, remapUnmatched, accountForRevenue, splitReserve, regVat, PEAK, isSeasonal, seasonAmount, seasonText, origRev, COMPANY, partRev, adjOf, statementGroups, ownerSlug, ownerBook, resolveUnit, termsFor, setTerms, fixedFor, groupKey, shares, partName, shortUnit, DEALS, isFixed, arrangement, payoutLabel, REG, SET, MONTHS, STD, byAcc, norm, round2, toNum, money, moneyNeg, moneySigned, pctText, monthId, monthLabel,
+window.HH = { movedShares, beds24Revenue, beds24Totals, isBookingCom, partTurnover, addUnit, loadAddedUnits, remapUnmatched, accountForRevenue, splitReserve, regVat, PEAK, isSeasonal, seasonAmount, seasonText, origRev, COMPANY, partRev, adjOf, statementGroups, ownerSlug, ownerBook, resolveUnit, termsFor, setTerms, fixedFor, groupKey, shares, partName, shortUnit, DEALS, isFixed, arrangement, payoutLabel, REG, SET, MONTHS, STD, byAcc, norm, round2, toNum, money, moneyNeg, moneySigned, pctText, monthId, monthLabel,
   readRevenue, readExpenses, readAny, mapRevenue, accountForExpense, accountForRevenue, newStatement, applyFiles, compute,
   parseSplit, unitLine, fileName, statementPdf, zipStatements, rowsToExpenses, pdfToExpenses, rowsToRevenue, loadScript, CDN };

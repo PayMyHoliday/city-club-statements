@@ -1065,6 +1065,8 @@ function revCompareInner(s, c, ed, orig) {
   return `<span class="l"><span class="cmp-flag">Changed from Beds24</span> <span class="hint">${from} · ${bits.join(' · ')}</span></span>
     <span>${ed ? '<button class="btn link" data-act="rev-revert">Revert to Beds24</button>' : ''}</span>`;
 }
+/* a pooled unit's booking box: its own direct share is shown inside it while direct bookings are counted in */
+function partBox(s, i) { const m = H.movedShares(s); return m ? H.round2(H.toNum(s.parts[i].rev) + m[i]) : s.parts[i].rev; }
 function inp(field, value, cls, extra) {
   return `<input class="ed ${cls}" data-f="${field}" value="${esc(value)}" ${extra || ''} autocomplete="off">`;
 }
@@ -1084,12 +1086,14 @@ function paper(s, c, ed, monthId) {
     + (ed ? `<div class="row"><span class="l"><button class="btn link" data-act="add-exp">+ Add expense</button></span><span></span></div>` : '');
   const oi = s.otherIncome || { desc: '', amount: 0 }, adj = s.adj || { desc: '', amount: 0 };
   // Direct bookings: everything not through Booking.com. A tick moves them into booking revenue.
-  const bookHint = s.live ? 'Booking.com, from Beds24' : 'total from the revenue export';
+  const bookHint = s.directIn ? (s.live ? 'Booking.com plus direct bookings' : 'export total plus direct bookings') : s.live ? 'Booking.com, from Beds24' : 'total from the revenue export';
   const dRows = hint => {
     if (!ed) return c.direct ? row('Direct bookings', `<span class="a">${H.money(c.direct)}</span>`)
       : c.moved ? `<div class="row screen-only"><span class="l"><span class="hint">Booking revenue includes ${H.money(c.moved)} of direct bookings (one figure on the PDF)</span></span><span></span></div>` : '';
-    return row(`Direct bookings<span class="hint">${s.live ? 'everything not through Booking.com' : hint}</span>`, money('direct', s.direct))
-      + `<div class="row"><span class="l"><label class="tick"><input type="checkbox" data-f="directIn" id="din-${esc(s.acc)}" ${s.directIn ? 'checked' : ''}> Count direct bookings as booking revenue on this statement</label></span><span class="a hint" data-out="moved">${c.moved ? `Booking revenue on the statement: ${H.money(c.rev)}` : ''}</span></div>`;
+    // ticked: the direct amount shows inside the booking revenue box above and this box reads 0; unticking puts it back
+    return (s.directIn ? row(`Direct bookings<span class="hint">${H.money(H.toNum(s.direct))} moved into booking revenue</span>`, `<input class="ed money" value="0" disabled aria-label="Direct bookings (moved into booking revenue)">`)
+      : row(`Direct bookings<span class="hint">${s.live ? 'everything not through Booking.com' : hint}</span>`, money('direct', s.direct)))
+      + `<div class="row"><span class="l"><label class="tick"><input type="checkbox" data-f="directIn" id="din-${esc(s.acc)}" ${s.directIn ? 'checked' : ''}> Count direct bookings as booking revenue on this statement</label></span><span></span></div>`;
   };
   const other = (ed || c.oia || c.adja) ? `<div class="sec">OTHER</div>
     ${ed || c.oia ? row(`Other income ${ed ? inp('oi.desc', oi.desc, 'text', 'placeholder="What for"') : (oi.desc ? '- ' + esc(oi.desc) : '')}<span class="hint">no management fee charged</span>`, money('oi.amount', oi.amount)) : ''}
@@ -1100,8 +1104,8 @@ function paper(s, c, ed, monthId) {
     const quick = ['Wifi', 'Electricity', 'Water', 'Parking'].filter(k => !have.has(H.norm(k)));
     const ops = s.ops || { desc: '', amount: 0 };
     bodyHtml = `<div class="sec">REVENUE</div>
-      ${s.parts ? s.parts.map((p, i) => row(`${esc(H.partName(p.unit))} turnover`, ed ? money('part.' + i + '.rev', p.rev) : `<span class="a">${H.money(H.partTurnover(s, p))}</span>`)).join('')
-        : row(ed ? `Booking revenue<span class="hint">${bookHint}</span>` : 'Booking revenue', ed ? money('rev', s.rev) : out('ota', H.money(c.ota)))}
+      ${s.parts ? s.parts.map((p, i) => row(`${esc(H.partName(p.unit))} turnover`, ed ? money('part.' + i + '.rev', partBox(s, i)) : `<span class="a">${H.money(H.partTurnover(s, p))}</span>`)).join('')
+        : row(ed ? `Booking revenue<span class="hint">${bookHint}</span>` : 'Booking revenue', ed ? money('rev', s.directIn ? H.round2(H.toNum(s.rev) + H.toNum(s.direct)) : s.rev) : out('ota', H.money(c.ota)))}
       ${dRows('added to booking revenue')}
       ${revCompare(s, c, ed)}
       ${row('Gross turnover', out('gross', H.money(c.gross)), 'b')}
@@ -1125,9 +1129,9 @@ function paper(s, c, ed, monthId) {
   } else {
     bodyHtml = `<div class="sec">INCOME</div>
       ${s.parts
-        ? s.parts.map((p, i) => row(`${esc(H.partName(p.unit))} turnover${ed && s.live ? '<span class="hint">Booking.com</span>' : ''}`, ed ? money('part.' + i + '.rev', p.rev) : `<span class="a">${H.money(H.partTurnover(s, p))}</span>`)).join('')
+        ? s.parts.map((p, i) => row(`${esc(H.partName(p.unit))} turnover${ed && s.live ? '<span class="hint">Booking.com</span>' : ''}`, ed ? money('part.' + i + '.rev', partBox(s, i)) : `<span class="a">${H.money(H.partTurnover(s, p))}</span>`)).join('')
           + dRows('added to the turnover above')
-        : row(ed ? `Booking revenue<span class="hint">${bookHint}</span>` : 'Booking revenue', ed ? money('rev', s.rev) : out('ota', H.money(c.ota)))
+        : row(ed ? `Booking revenue<span class="hint">${bookHint}</span>` : 'Booking revenue', ed ? money('rev', s.directIn ? H.round2(H.toNum(s.rev) + H.toNum(s.direct)) : s.rev) : out('ota', H.money(c.ota)))
           + dRows('added to booking revenue')}
       ${ed ? adjustRow(s, c) + revCompare(s, c, ed) : revCompare(s, c, ed) + (c.adj ? `<div class="row screen-only"><span class="l"><span class="hint">Booking revenue ${c.adj < 0 ? 'decreased' : 'increased'} ${Math.round(Math.abs(c.adj) * 100)}% from ${H.money(c.revBase)} (not shown on the PDF)</span></span><span></span></div>` : '')}
       ${row('Gross turnover', out('gross', H.money(c.gross)), 'b')}
@@ -2695,7 +2699,6 @@ function refreshFigures(s) {
   set('gp', H.money(c.grossProfit)); set('rent', H.moneyNeg(c.rentCost)); set('opsc', H.moneyNeg(c.ops));
   set('ded', H.moneyNeg(c.fee + c.texp)); set('payout', H.moneySigned(c.payout));
   set('radj', c.adj ? `Booking revenue ${H.money(c.revBase)} → ${H.money(c.book)}` : '');
-  set('moved', c.moved ? `Booking revenue on the statement: ${H.money(c.rev)}` : '');
   const a = H.arrangement(s, c); set('arr0', a[0]); set('arr1', a[1]);
   H.shares(s, c.payout).forEach((p, i) => set('split' + i, H.money(p.amount)));
   const item = document.querySelector(`.item[data-acc="${CSS.escape(s.acc)}"] .num`);
@@ -2708,12 +2711,13 @@ function applyField(s, f, raw) {
   const pctFields = ['otaPct', 'directPct', 'mgmtPct'];
   const numFields = ['rev', 'direct', 'arrivals', 'coRate', 'fixed'];
   if (pctFields.includes(f)) s[f] = H.toNum(raw) / 100;
+  else if (f === 'rev' && s.directIn) s.rev = H.round2(H.toNum(raw) - H.toNum(s.direct)); // the box holds booking + moved direct
   else if (numFields.includes(f)) s[f] = H.toNum(raw);
   else if (f === 'owner' || f === 'email' || f === 'note' || f === 'deal') s[f] = raw;
   else if (f === 'chargeCo') s.chargeCo = !!raw;
   else if (f === 'directIn') s.directIn = !!raw;
   else if (f === 'revAdjPct') s.revAdj = (s.revAdjDir === 'up' ? 1 : -1) * H.toNum(raw) / 100;
-  else if (f.startsWith('part.')) { const [, i] = f.split('.'); s.parts[+i].rev = H.toNum(raw); s.rev = H.round2(s.parts.reduce((t, p) => t + H.toNum(p.rev), 0)); }
+  else if (f.startsWith('part.')) { const [, i] = f.split('.'); const m = H.movedShares(s); s.parts[+i].rev = H.round2(H.toNum(raw) - (m ? m[+i] : 0)); s.rev = H.round2(s.parts.reduce((t, p) => t + H.toNum(p.rev), 0)); }
   else if (f.startsWith('exp.')) { const [, i, k] = f.split('.'); s.expenses[+i][k] = k === 'amount' ? H.toNum(raw) : raw; }
   else if (f.startsWith('oi.')) { s.otherIncome = s.otherIncome || { desc: '', amount: 0 }; s.otherIncome[f.slice(3)] = f === 'oi.amount' ? H.toNum(raw) : raw; }
   else if (f.startsWith('ops.')) { s.ops = s.ops || { desc: '', amount: 0 }; s.ops[f.slice(4)] = f === 'ops.amount' ? H.toNum(raw) : raw; }
