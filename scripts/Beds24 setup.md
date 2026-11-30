@@ -48,7 +48,7 @@ Deploy the new **City Club Statements - Netlify.zip**. If you have linked the si
 
 ## How it works day to day
 
-- **When it runs.** The script reads Beds24 every 30 minutes. It covers this month, and last month until the 15th. **Refresh now** on the Upload tab gets fresh figures within about 5 minutes.
+- **When it runs.** The script reads Beds24 by itself once a day, from 6 AM South African time. **Refresh now** on the Upload tab gets fresh figures within about 5 minutes, whenever you want. Each read covers this month, and last month until the 15th.
 - **How revenue is counted.** Booking.com bookings are booking revenue. Everything else is direct bookings: direct, website, cash, Airbnb and other channels. Each stay's price is spread evenly over its nights, so a stay across two months is split between them.
 - **Which statements change.** Drafts follow Beds24 by themselves. Approved and signed-off statements never change, and neither does revenue you typed over.
 - **Checking the split.** "Where the bookings came from" on the Upload tab shows every channel and how it was counted. If something is in the wrong bucket, tell Claude.

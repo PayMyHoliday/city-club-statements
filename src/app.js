@@ -369,7 +369,7 @@ async function downloadZip(stmts, id, label) {
 
 /* ------------------------------------------------------------------ Beds24 live revenue
    The Beds24 sync script (Apps Script, next to the mailer) saves each month's bookings to
-   beds24/{month} every 30 minutes, or within 5 minutes of "Refresh now". beds24/status says
+   beds24/{month} once a day (6 AM), or within 5 minutes of "Refresh now". beds24/status says
    when each month was last saved. A month made from Beds24 follows it: its drafts update by
    themselves. A month made from an uploaded report keeps it until the office switches it over. */
 const B24_POLL = 5 * 60000;
@@ -459,7 +459,7 @@ function b24Card() {
   if (!st) return `<section class="b24">${h}<p style="margin:6px 0 0">Not connected yet. Once the Beds24 sync is set up (“Beds24 setup” in the project files), each month's revenue shows here by itself, split into Booking.com and direct bookings, and you no longer upload the revenue report.</p></section>`;
   const ids = Object.keys(b.docs).sort().reverse();
   return `<section class="b24">
-    <div class="b24-h"><div>${h}<p class="hint">Updated ${esc(agoText(st.at))} · checks Beds24 every 30 minutes · Booking.com is booking revenue, everything else is direct</p></div>
+    <div class="b24-h"><div>${h}<p class="hint">Updated ${esc(agoText(st.at))} · reads Beds24 once a day at 6 AM, or press Refresh now · Booking.com is booking revenue, everything else is direct</p></div>
       ${b.asked ? '<span class="hint">Asked Beds24 for fresh figures. Usually ready within 5 minutes.</span>' : '<button class="btn" data-act="b24-refresh">Refresh now</button>'}</div>
     ${st.error ? `<div class="note bad">The last Beds24 check failed: ${esc(st.error)}</div>` : ''}
     ${ids.map(b24MonthRow).join('') || '<p class="hint">No bookings saved yet.</p>'}

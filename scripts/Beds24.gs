@@ -3,9 +3,9 @@
  *
  * Add this file to the SAME Apps Script project as the mailer (Mailer.gs), which
  * already signs in to the statements database as accounts@. Every 5 minutes it
- * checks whether the site asked for fresh figures ("Refresh now"), and at least
- * every 30 minutes it reads this month's bookings from Beds24 (and last month's
- * until the 15th) and saves them to the statements database. The site works out
+ * checks whether the site asked for fresh figures ("Refresh now"), and once a day
+ * (from 6 AM) it reads this month's bookings from Beds24 by itself (and last
+ * month's until the 15th) and saves them to the statements database. The site works out
  * each unit's revenue from them, split into Booking.com and direct bookings.
  *
  * The Beds24 keys stay in this script's properties. They never reach the website.
@@ -16,7 +16,7 @@
 const B24 = {
   api: 'https://beds24.com/api/v2',
   tz: 'Africa/Johannesburg',
-  everyMinutes: 30,            // how often to read Beds24 when nobody asks
+  dailyAt: 6,                  // read Beds24 once a day from this hour (South African time); "Refresh now" reads it any time
   lastMonthUntilDay: 15,       // keep refreshing last month until this day of the month
 };
 
@@ -42,7 +42,7 @@ function beds24Setup() {
   Logger.log('Beds24 sync is running. ' + res);
 }
 
-/** Runs every 5 minutes. Reads Beds24 when the site asked, or when the last read is old enough. */
+/** Runs every 5 minutes. Reads Beds24 when the site asked ("Refresh now"), and once a day by itself. */
 function beds24Tick() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return;
@@ -50,7 +50,11 @@ function beds24Tick() {
     const tok = signIn_();
     const req = getJson_(tok, 'beds24/request');
     const st = getJson_(tok, 'beds24/status');
-    const old = !st || !st.at || (Date.now() - new Date(st.at).getTime()) >= (B24.everyMinutes - 2) * 60000;
+    // once a day, from dailyAt: the last read was before today's dailyAt
+    const now = new Date(), hour = Number(Utilities.formatDate(now, B24.tz, 'H'));
+    const today = Utilities.formatDate(now, B24.tz, 'yyyy-MM-dd'), last = st && st.at ? Utilities.formatDate(new Date(st.at), B24.tz, 'yyyy-MM-dd') : '';
+    const lastHour = st && st.at ? Number(Utilities.formatDate(new Date(st.at), B24.tz, 'H')) : -1;
+    const old = !st || !st.at || (hour >= B24.dailyAt && (last < today || lastHour < B24.dailyAt));
     if (!req && !old) return;
     beds24Sync_(req, tok);
   } finally {
