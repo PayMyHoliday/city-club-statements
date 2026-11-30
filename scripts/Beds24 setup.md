@@ -11,6 +11,7 @@ The Beds24 key goes into the Google Apps Script that already sends owner emails 
 3. Tick these scopes:
    - **read:bookings**
    - **read:bookings-financial**
+   - **read:bookings-personal** (guest names, used only to spot a guest extending their stay for the changeover count; names are never saved, only a short code)
    - **read:properties**
 4. If your properties sit in linked accounts, also tick **Allow linked properties**.
 5. Generate the code and copy it.
@@ -52,6 +53,12 @@ Deploy the new **City Club Statements - Netlify.zip**. If you have linked the si
 - **Which statements change.** Drafts follow Beds24 by themselves. Approved and signed-off statements never change, and neither does revenue you typed over.
 - **Checking the split.** "Where the bookings came from" on the Upload tab shows every channel and how it was counted. If something is in the wrong bucket, tell Claude.
 - **Testing by hand.** To see the raw data, run **beds24Test()** in the script. It saves nothing.
+
+## Changeovers
+
+Each new stay in a room counts as one changeover. A long stay gets another one every 3rd day, on day 3, 6, 9 and so on. A booking that runs straight on from the previous one in the same room, under the same guest name, counts as the same guest extending, so it adds no new changeover.
+
+The count fills in the changeovers box on statements that have changeover fees ticked on. You or Layla can still type over it.
 
 ## If something goes wrong
 

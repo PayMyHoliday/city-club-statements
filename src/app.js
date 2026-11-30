@@ -442,11 +442,14 @@ function revUntouched(s) {
   return s.directOrig != null ? same(s.direct, s.directOrig) : !H.toNum(s.direct);
 }
 function takeLiveRev(cur, f) {
-  if (!revUntouched(cur)) return false;
+  let co = false;
+  const coSame = cur.arrivalsOrig != null ? H.toNum(cur.arrivals) === H.toNum(cur.arrivalsOrig) : !H.toNum(cur.arrivals);
+  if (coSame && f.coCount && JSON.stringify(cur.coCount) !== JSON.stringify(f.coCount)) { cur.coCount = f.coCount; cur.arrivals = f.arrivals; cur.arrivalsOrig = f.arrivalsOrig; co = true; }
+  if (!revUntouched(cur)) return co;
   const before = JSON.stringify([cur.rev, cur.direct, cur.revLines, cur.parts]);
   for (const k of ['rev', 'revOrig', 'direct', 'directOrig', 'revLines', 'live']) cur[k] = f[k];
   if (cur.parts && f.parts) for (const p of cur.parts) { const q = f.parts.find(x => x.acc === p.acc); if (q) Object.assign(p, { rev: q.rev, revOrig: q.revOrig, direct: q.direct, directOrig: q.directOrig }); }
-  return before !== JSON.stringify([cur.rev, cur.direct, cur.revLines, cur.parts]);
+  return co || before !== JSON.stringify([cur.rev, cur.direct, cur.revLines, cur.parts]);
 }
 function b24Card() {
   if (!b24On()) return '';
@@ -1139,7 +1142,8 @@ function paper(s, c, ed, monthId) {
       ${(ed && !c.company) || c.dirc ? row(`Less: direct booking fee ${pct('directPct', s.directPct)}`, out('dirc', H.moneyNeg(c.dirc))) : ''}
       ${row(`Received by ${esc(H.SET['Trading as'])}`, out('recv', H.money(c.recv)), 'b')}
       ${ed && !c.company ? `<div class="row"><span class="l"><label class="tick"><input type="checkbox" data-f="chargeCo" id="co-${esc(s.acc)}" ${c.co ? 'checked' : ''}> Charge changeover fees on this statement</label></span><span></span></div>` : ''}
-      ${c.co ? row(`Less: changeover fees ${ed ? `${inp('arrivals', s.arrivals || 0, 'small', 'inputmode="numeric"')} arrivals × R ${inp('coRate', s.coRate || 0, 'small', 'inputmode="decimal"')}` : `<span class="hint">${H.toNum(s.arrivals)} arrivals × R${H.toNum(s.coRate)}</span>`}`, out('coc', H.moneyNeg(c.coc))) : ''}
+      ${c.co ? row(`Less: changeover fees ${ed ? `${inp('arrivals', s.arrivals || 0, 'small', 'inputmode="numeric"')} changeovers × R ${inp('coRate', s.coRate || 0, 'small', 'inputmode="decimal"')}` : `<span class="hint">${H.toNum(s.arrivals)} changeovers × R${H.toNum(s.coRate)}</span>`}`, out('coc', H.moneyNeg(c.coc))) : ''}
+      ${c.co && s.coCount ? `<div class="row screen-only"><span class="l"><span class="hint">Beds24 count: ${s.coCount.arr} new ${s.coCount.arr === 1 ? 'arrival' : 'arrivals'} + ${s.coCount.mid} every-3rd-day ${s.coCount.mid === 1 ? 'clean' : 'cleans'} = ${s.coCount.arr + s.coCount.mid}${H.toNum(s.arrivals) !== s.coCount.arr + s.coCount.mid ? ` · changed to ${H.toNum(s.arrivals)}` : ''}</span></span><span></span></div>` : ''}
       ${row('Net income', out('net', H.money(c.net)), 'b')}
       <div class="sec">DEDUCTIONS</div>
       ${c.company ? '' : row(`Management fee ${pct('mgmtPct', s.mgmtPct)} <span class="hint">of net income</span>`, out('fee', H.moneyNeg(c.fee)))}

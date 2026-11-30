@@ -24,14 +24,15 @@ const B24 = {
 function beds24Setup() {
   const p = PropertiesService.getScriptProperties();
   if (!p.getProperty('MAILER_PASSWORD')) throw new Error('This goes in the same project as the mailer, which has MAILER_PASSWORD. Add it there.');
-  if (!p.getProperty('BEDS24_REFRESH_TOKEN')) {
-    const code = String(p.getProperty('BEDS24_INVITE_CODE') || '').trim();
-    if (!code) throw new Error('Add BEDS24_INVITE_CODE under Project Settings > Script properties first.');
+  const code = String(p.getProperty('BEDS24_INVITE_CODE') || '').trim();
+  if (!code && !p.getProperty('BEDS24_REFRESH_TOKEN')) throw new Error('Add BEDS24_INVITE_CODE under Project Settings > Script properties first.');
+  if (code) { // a new invite code (for example with more scopes) replaces the saved key
     const r = UrlFetchApp.fetch(B24.api + '/authentication/setup', { headers: { code: code, deviceName: 'City Club statements' }, muteHttpExceptions: true });
     const j = parse_(r);
     if (!j.refreshToken) throw new Error('Beds24 did not accept the invite code (' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200) + '). Invite codes last 24 hours, so make a new one if it is older.');
     p.setProperty('BEDS24_REFRESH_TOKEN', j.refreshToken);
     p.deleteProperty('BEDS24_INVITE_CODE');
+    p.deleteProperty('BEDS24_TOKEN'); p.deleteProperty('BEDS24_TOKEN_UNTIL');
     if (j.token) saveToken_(j.token, j.expiresIn);
   }
   // only this script's timer is replaced; the mailer's stays
@@ -67,6 +68,8 @@ function beds24Test() {
   const ch = {};
   list.forEach(b => { const k = chan_(b); ch[k] = (ch[k] || 0) + 1; });
   Logger.log('Channels: ' + JSON.stringify(ch));
+  const named = list.filter(b => guest_(b)).length;
+  Logger.log('Bookings with a guest name: ' + named + ' of ' + list.length + (named ? '' : '. Names are missing: the invite code needs read:bookings-personal.'));
 }
 
 /** Reads the months and saves them. req: the site's request {months: [...]} or null. Returns a summary line. */
@@ -86,7 +89,7 @@ function beds24Sync_(req, tok) {
       for (const x of list) {
         const c = chan_(x);
         let ci = chans.indexOf(c); if (ci < 0) { chans.push(c); ci = chans.length - 1; }
-        b.push([x.id, x.propertyId, x.roomId, String(x.arrival || '').slice(0, 10), String(x.departure || '').slice(0, 10), String(x.status || ''), ci, Number(x.price) || 0]);
+        b.push([x.id, x.propertyId, x.roomId, String(x.arrival || '').slice(0, 10), String(x.departure || '').slice(0, 10), String(x.status || ''), ci, Number(x.price) || 0, guest_(x)]);
       }
       const doc = { month: id, at: new Date().toISOString(), rooms: rooms, chans: chans, b: b };
       putJson_(tok, 'beds24/' + id, doc);
@@ -103,6 +106,13 @@ function beds24Sync_(req, tok) {
 }
 
 /* ---------------------------------------------------------------- Beds24 */
+/** A short code for the guest's name, so the site can tell an extension (same guest, next booking)
+    from a new guest for changeovers. The name itself is never saved. Needs read:bookings-personal. */
+function guest_(b) {
+  const n = [b.firstName, b.lastName].filter(Boolean).join(' ').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!n) return '';
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, n).slice(0, 6).map(x => ('0' + (x & 255).toString(16)).slice(-2)).join('');
+}
 function monthNow_(add) {
   const y = Number(Utilities.formatDate(new Date(), B24.tz, 'yyyy')), m = Number(Utilities.formatDate(new Date(), B24.tz, 'M')) + add;
   const d = new Date(Date.UTC(y, m - 1, 1));

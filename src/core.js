@@ -267,6 +267,7 @@ function mapRevenue(lines) {
     x.total = round2(x.total + l.amount);
     const line = { acc, unit: l.unit, amount: l.amount };
     if (l.direct != null) { x.direct = round2(toNum(x.direct) + l.direct); line.direct = l.direct; line.n = l.n; line.bk = l.bk; }
+    if (l.co != null) { x.co = toNum(x.co) + l.co; x.coArr = toNum(x.coArr) + toNum(l.coArr); x.coMid = toNum(x.coMid) + toNum(l.coMid); }
     x.lines.push(line);
   }
   return { byAccount, unmatched };
@@ -302,7 +303,36 @@ function beds24Lines(doc, id) {
     if (bc) l.amount = round2(l.amount + amount); else l.direct = round2(l.direct + amount);
     l.n++; l.bk.push([bid, String(arr).slice(0, 10), String(dep).slice(0, 10), inMonth, bc ? 1 : 0, amount, chans[ci] || '']);
   }
-  return [...by.values()].filter(l => l.amount || l.direct);
+  changeovers(doc, from, to, by, rooms);
+  return [...by.values()].filter(l => l.amount || l.direct || l.co);
+}
+/* Changeovers: every new stay in a room is one, and a long stay gets another every 3rd day
+   (day 3, 6, 9… after arrival, while the guest is still there). A booking that follows straight
+   on from the previous one in the same room under the same guest name is the same stay being
+   extended, so it adds no new arrival. Counted on the day it happens, so a stay across two
+   months is split between them. Booking rows carry a short hash of the guest name (index 8). */
+function changeovers(doc, from, to, by, rooms) {
+  const per = new Map();
+  for (const b of doc.b || []) {
+    if (B24_SKIP.test(String(b[5] || ''))) continue;
+    const a = dayNo(b[3]); if (!isFinite(a)) continue;
+    const k = String(b[2]); (per.get(k) || per.set(k, []).get(k)).push({ a, d: Math.max(dayNo(b[4]), a + 1), h: b[8] || '' });
+  }
+  for (const [room, list] of per) {
+    list.sort((x, y) => x.a - y.a || x.d - y.d);
+    const stays = [];
+    for (const x of list) {
+      const last = stays[stays.length - 1];
+      if (last && x.h && x.h === last.h && x.a <= last.d) { last.d = Math.max(last.d, x.d); continue; } // same guest extending
+      stays.push(Object.assign({}, x));
+    }
+    let arr = 0, mid = 0;
+    for (const st of stays) for (let day = st.a, n = 0; day < st.d; day += 3, n++) if (day >= from && day < to) { if (n) mid++; else arr++; }
+    if (!arr && !mid) continue;
+    const nm = rooms[room] || ['Beds24 property ?', 'Room ' + room];
+    const l = by.get(room) || by.set(room, { building: nm[0], unit: nm[1], amount: 0, direct: 0, n: 0, bk: [] }).get(room);
+    Object.assign(l, { co: arr + mid, coArr: arr, coMid: mid });
+  }
 }
 /** Beds24 bookings for month `id`, mapped to units like an upload, marked live. */
 function beds24Revenue(doc, id) {
@@ -605,7 +635,7 @@ function applyFiles(s, rev, exp) {
     for (const p of parts) {
       const x = rev.byAccount[p.acc];
       p.rev = x ? x.total : 0; p.revOrig = p.rev;
-      if (rev.live) { p.direct = x ? toNum(x.direct) : 0; p.directOrig = p.direct; }
+      if (rev.live) { p.direct = x ? toNum(x.direct) : 0; p.directOrig = p.direct; p.co = x ? toNum(x.co) : 0; p.coArr = x ? toNum(x.coArr) : 0; p.coMid = x ? toNum(x.coMid) : 0; }
       if (x) s.revLines.push(...x.lines);
     }
     s.rev = round2(parts.reduce((t, p) => t + (p.rev || 0), 0));
@@ -613,6 +643,10 @@ function applyFiles(s, rev, exp) {
     if (rev.live) { // live from Beds24: direct bookings come in too
       s.direct = round2(parts.reduce((t, p) => t + toNum(p.direct), 0)); s.directOrig = s.direct;
       s.live = rev.live.at;
+      // changeovers counted from the bookings (used when changeover fees are on for the statement)
+      s.coCount = { arr: parts.reduce((t, p) => t + toNum(p.coArr), 0), mid: parts.reduce((t, p) => t + toNum(p.coMid), 0) };
+      s.arrivals = s.coCount.arr + s.coCount.mid; s.arrivalsOrig = s.arrivals;
+      for (const p of parts) { delete p.co; delete p.coArr; delete p.coMid; }
       if (!s.parts) { delete parts[0].direct; delete parts[0].directOrig; }
     }
   }
@@ -691,7 +725,7 @@ function compute(s) {
   const payout = prepaid ? netProfit : round2((fixedDeal ? toNum(s.fixed) : net - fee - texp) + oia + adja);
   const checks = [];
   if (s.dealStatus === 'To confirm') checks.push(['warn', 'Deal to confirm']);
-  if (co && toNum(s.coRate) > 0 && !toNum(s.arrivals) && gross > 0) checks.push(['warn', 'Arrivals missing']);
+  if (co && toNum(s.coRate) > 0 && !toNum(s.arrivals) && gross > 0) checks.push(['warn', 'Changeovers missing']);
   if (co && !toNum(s.coRate)) checks.push(['warn', 'Changeover rate missing']);
   if (fixedDeal && !toNum(s.fixed)) checks.push(['bad', prepaid ? 'Rent amount missing' : 'Fixed amount missing']);
   if ((!fixedDeal || prepaid) && gross === 0) checks.push(['warn', 'No revenue this month']);
@@ -824,7 +858,7 @@ async function statementPdf(s, id, share) {
     if (c.otac) line('Less: OTA commission', c.otac, { neg: true, sub: pctText(toNum(s.otaPct)) });
     if (c.dirc) line('Less: direct booking collection fee', c.dirc, { neg: true, sub: pctText(toNum(s.directPct)) });
     line(`Received by ${SET['Trading as']}`, c.recv, { bold: true, rule: true });
-    if (c.co) line('Less: changeover fees', c.coc, { neg: true, sub: `${toNum(s.arrivals)} arrivals x R${toNum(s.coRate).toLocaleString('en-ZA')}` });
+    if (c.co) line('Less: changeover fees', c.coc, { neg: true, sub: `${toNum(s.arrivals)} changeovers x R${toNum(s.coRate).toLocaleString('en-ZA')}` });
     line('Net income', c.net, { bold: true, rule: true });
     y += 3;
     section('DEDUCTIONS');
