@@ -80,10 +80,11 @@ function beds24Sync_(req, tok) {
   const day = Number(Utilities.formatDate(new Date(), B24.tz, 'd'));
   if (day <= B24.lastMonthUntilDay) months.push(monthNow_(-1));
   ((req && req.months) || []).forEach(m => { if (/^\d{4}-\d{2}$/.test(m) && months.indexOf(m) < 0 && months.length < 4) months.push(m); });
-  const status = { at: new Date().toISOString(), months: prev.months || {}, error: '', counts: {} };
+  const status = { at: new Date().toISOString(), months: prev.months || {}, error: '', counts: {}, partial: [] };
   try {
     const rooms = rooms_();
     for (const id of months) {
+      if (Date.now() - RUN_START > 240000) { status.partial.push(id); continue; } // out of time: next run
       const list = bookings_(id);
       const chans = [], b = [];
       for (const x of list) {
@@ -99,6 +100,7 @@ function beds24Sync_(req, tok) {
     status.error = String((e && e.message) || e).slice(0, 300);
   }
   // keep the list of saved months short: the last 6
+  status.creditsLeft = B24.creditsLeft;
   Object.keys(status.months).sort().reverse().slice(6).forEach(k => delete status.months[k]);
   putJson_(tok, 'beds24/status', status);
   if (req) delete_(tok, 'beds24/request');
@@ -139,13 +141,24 @@ function saveToken_(token, expiresIn) {
   p.setProperty('BEDS24_TOKEN', token);
   p.setProperty('BEDS24_TOKEN_UNTIL', String(Date.now() + Math.max(600, (Number(expiresIn) || 3600) - 600) * 1000));
 }
-/** GET every page of a Beds24 list. */
+const RUN_START = Date.now();
+/** GET every page of a Beds24 list. When Beds24's 5-minute allowance runs out, waits for it to
+    reset and carries on, as long as the run still has time (Apps Script stops a run at 6 minutes). */
 function getAll_(path, query) {
   const out = [];
-  for (let page = 1; page <= 60; page++) {
+  for (let page = 1; page <= 100; page++) {
     const q = Object.keys(query).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(query[k])).concat('page=' + page).join('&');
-    const r = UrlFetchApp.fetch(B24.api + path + '?' + q, { headers: { token: token_() }, muteHttpExceptions: true });
-    if (r.getResponseCode() === 429) throw new Error('Beds24 usage limit reached for the last 5 minutes. It tries again by itself.');
+    let r;
+    for (let tries = 0; ; tries++) {
+      r = UrlFetchApp.fetch(B24.api + path + '?' + q, { headers: { token: token_() }, muteHttpExceptions: true });
+      const h = r.getHeaders() || {};
+      const left = Number(h['x-five-min-limit-remaining'] || h['X-Five-Min-Limit-Remaining']);
+      if (isFinite(left)) B24.creditsLeft = left;
+      if (r.getResponseCode() !== 429) break;
+      const wait = Math.min(300, Number(h['x-five-min-limit-resets-in'] || h['X-Five-Min-Limit-Resets-In']) || 60) + 3;
+      if (tries >= 2 || Date.now() - RUN_START + wait * 1000 > 330000) throw new Error('Beds24 usage limit reached for the last 5 minutes. It tries again by itself.');
+      Utilities.sleep(wait * 1000);
+    }
     const j = parse_(r);
     if (r.getResponseCode() !== 200 || j.success === false) throw new Error('Beds24 ' + path + ' ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200));
     (j.data || []).forEach(x => out.push(x));
@@ -155,6 +168,13 @@ function getAll_(path, query) {
 }
 /** {roomId: [property name, room name]}, the same names as the Beds24 revenue report. */
 function rooms_() {
+  const c = CacheService.getScriptCache(), hit = c.get('b24rooms');
+  if (hit) { try { return JSON.parse(hit); } catch (e) { /* read again */ } }
+  const rooms = rooms0_();
+  try { c.put('b24rooms', JSON.stringify(rooms), 6 * 3600); } catch (e) { /* too big to cache: read each time */ }
+  return rooms;
+}
+function rooms0_() {
   const rooms = {};
   getAll_('/properties', { includeAllRooms: 'true' }).forEach(p => {
     (p.roomTypes || p.rooms || []).forEach(r => { rooms[r.id] = [String(p.name || 'Property ' + p.id).trim(), String(r.name || 'Room ' + r.id).trim()]; });
