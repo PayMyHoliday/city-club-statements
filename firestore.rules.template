@@ -1,0 +1,47 @@
+rules_version = '2';
+// City Club Hotels owner statements.
+// Office logins can read and write everything. The accounts login can only
+// read and write expenses (the exp folder), plus read signed-off owner
+// statements (Final tab) so it can send the PDFs. Nothing in review reaches it.
+// The accounts login can also edit owners' statement emails (contacts).
+// The mailer (accounts@) can only read the email outbox and mark emails sent,
+// and save live revenue from Beds24 (the beds24 folder).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function email() { return request.auth != null && request.auth.token.email != null ? request.auth.token.email.lower() : ''; }
+    function office() { return email() in ['OFFICE_EMAIL']; }
+    function mailer() { return email() == 'accounts@thehappyhomeza.com'; }
+    function accounts() { return email() in ['ACCOUNTS_EMAIL']; }
+
+    match /{document=**} {
+      allow read, write: if office();
+    }
+    match /exp/{rest=**} {
+      allow read, write: if office() || accounts();
+    }
+    match /months/{month}/statements/{acc} {
+      allow read: if accounts() && resource.data.ownerFinal == true;
+    }
+    // owner names, units and statement emails only (no bank details or terms)
+    match /contacts/{id} {
+      allow read, write: if office() || accounts();
+    }
+    // the email outbox: the mailer script (signed in as accounts@) reads it and marks emails sent
+    // accounts can also queue emails, see their status and cancel one that has not gone yet
+    match /outbox/{id} {
+      allow read: if mailer() || accounts();
+      allow create: if accounts() && request.resource.data.status == 'queued';
+      allow update: if (mailer() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'sentAt', 'error', 'pdf']))
+        || (accounts() && resource.data.status == 'queued' && request.resource.data.status == 'cancelled' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'pdf']));
+    }
+    // live revenue from Beds24: the sync script (signed in as accounts@, same as the mailer) saves bookings here.
+    // Only the office and the script can read it, so revenue never reaches the accounts login.
+    match /beds24/{id} {
+      allow read, write: if mailer();
+    }
+    // the email wording set in Email settings (accounts only reads it)
+    match /config/mail {
+      allow read: if accounts();
+    }
+  }
+}

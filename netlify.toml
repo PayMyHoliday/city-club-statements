@@ -1,0 +1,4 @@
+# Netlify builds the site from this repository on every push.
+[build]
+  command = "python3 build.py"
+  publish = "dist/netlify"

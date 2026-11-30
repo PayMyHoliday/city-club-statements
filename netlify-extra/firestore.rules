@@ -1,0 +1,18 @@
+rules_version = '2';
+// City Club Hotels owner statements.
+// Office logins can read and write everything. The accounts login can only
+// read and write expenses (the exp folder) and never receives revenue.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function email() { return request.auth != null && request.auth.token.email != null ? request.auth.token.email.lower() : ''; }
+    function office() { return email() in ['OFFICE_EMAIL']; }
+    function accounts() { return email() in ['ACCOUNTS_EMAIL']; }
+
+    match /{document=**} {
+      allow read, write: if office();
+    }
+    match /exp/{rest=**} {
+      allow read, write: if office() || accounts();
+    }
+  }
+}

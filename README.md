@@ -1,0 +1,31 @@
+# City Club Hotels owner statements
+
+The owner statement site: monthly owner statements and invoices, with live revenue from Beds24.
+
+## How it is built
+
+`python3 build.py` puts these together:
+
+- `src/` holds the screens, the statement maths and the styles.
+- `register.json` is the owner register.
+- `logo.json` is the logo.
+
+The result goes into `dist/`:
+
+- `dist/netlify/` is the live site. It uses Firebase and `netlify-extra/config.js`.
+- `dist/artifact.html` is the claude.ai copy.
+
+Netlify runs the build itself on every push to `main` (see `netlify.toml`).
+
+## Scripts that run outside the site
+
+These run in Google Apps Script, signed in as accounts@:
+
+- `scripts/Mailer.gs` emails signed-off statements to owners.
+- `scripts/Beds24.gs` reads bookings from Beds24 every 30 minutes and saves them for the site.
+
+The Beds24 key lives only in the Apps Script's properties, never in this repository.
+
+## Database rules
+
+`firestore.rules.template` holds the Firestore rules. Fill in the office and accounts emails, then publish them in the Firebase console.
