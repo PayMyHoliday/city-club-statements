@@ -172,6 +172,7 @@ async function start() {
     } catch (e) { store = null; }
   }
   state.store = store || LocalStore();
+  if (FB.on) await loadTeam();
   try {
     state.months = (await state.store.listMonths()).sort((a, b) => b.id.localeCompare(a.id));
     state.overrides = await state.store.getOverrides();
@@ -733,6 +734,7 @@ function renderNow() { // shared handlers re-render whichever screen is open
     { tab: 'history', label: 'History' },
     { tab: 'activity', label: 'Activity' },
     { tab: 'owners', label: 'Manage owners' },
+    ...(FB.on ? [{ tab: 'team', label: 'Team' }] : []),
   ];
   app.innerHTML = `
   <header class="top">
@@ -766,6 +768,7 @@ function body() {
   if (state.tab === 'upload') return uploadView();
   if (state.tab === 'history') return historyView();
   if (state.tab === 'owners') return ownersView();
+  if (state.tab === 'team') return teamView();
   if (state.tab === 'activity') return activityView();
   if (!state.monthId) return `<div class="empty">No month yet. Start on the Upload tab.</div>`;
   if (state.tab === 'final') return finalView();
@@ -1875,12 +1878,13 @@ async function syncExpIn(id, again) {
     const s = [...state.statements.values()].find(x => x.acc.split('+').includes(d.acc));
     if (!s) continue;
     s.expApplied = s.expApplied || {};
+    const okDeal = teamCan(d.byEmail, 'deal'), okCo = teamCan(d.byEmail, 'changeovers'), okExp = teamCan(d.byEmail, 'expenses');
     // accounts moved the unit to another deal: same as the office dropdown (back to review if signed off)
-    if (d.dealSet && d.deal && H.DEALS.includes(d.deal) && d.deal !== s.deal && !(s.expApplied[d.acc] && s.expApplied[d.acc] >= d.at)) {
+    if (okDeal && d.dealSet && d.deal && H.DEALS.includes(d.deal) && d.deal !== s.deal && !(s.expApplied[d.acc] && s.expApplied[d.acc] >= d.at)) {
       applyDeal(s, d.deal, d.byEmail || 'Accounts'); deals.push(s);
     }
     // accounts switched changeover fees on or off for the unit (Management units only)
-    if (d.coSet && typeof d.chargeCo === 'boolean' && !H.isFixed(s.deal) && s.deal !== H.COMPANY && d.chargeCo !== H.compute(s).co && !(s.expApplied[d.acc] && s.expApplied[d.acc] >= d.at)) {
+    if (okCo && d.coSet && typeof d.chargeCo === 'boolean' && !H.isFixed(s.deal) && s.deal !== H.COMPANY && d.chargeCo !== H.compute(s).co && !(s.expApplied[d.acc] && s.expApplied[d.acc] >= d.at)) {
       s.chargeCo = d.chargeCo;
       if (s.status !== 'draft') s.status = 'draft';
       logTo(s, `Changeover fees switched ${d.chargeCo ? 'on' : 'off'}`, d.byEmail || 'Accounts');
@@ -1893,8 +1897,8 @@ async function syncExpIn(id, again) {
     const pre = s.parts ? H.partName(p.unit) + ' · ' : '';
     const keep = (s.expenses || []).filter(e => pre && !String(e.label).startsWith(pre));
     const was = JSON.stringify(s.expenses);
-    s.expenses = keep.concat((d.items || []).map(i => ({ label: pre + i.label, amount: H.toNum(i.amount) })));
-    const arr = d.co && d.arrivals != null && H.toNum(d.arrivals) !== H.toNum(s.arrivals);
+    if (okExp) s.expenses = keep.concat((d.items || []).map(i => ({ label: pre + i.label, amount: H.toNum(i.amount) })));
+    const arr = okCo && d.co && d.arrivals != null && H.toNum(d.arrivals) !== H.toNum(s.arrivals);
     if (arr) s.arrivals = H.toNum(d.arrivals);
     s.expApplied[d.acc] = d.at;
     if (arr || was !== JSON.stringify(s.expenses)) logTo(s, arr ? `Expenses and changeovers (${H.toNum(d.arrivals)}) updated by accounts` : 'Expenses updated by accounts', d.byEmail || 'Accounts');
@@ -2149,6 +2153,7 @@ function mailField(el) {
   m.draft = m.draft || {}; m.draft[k] = el.value;
 }
 async function mailAction(act, t) {
+  if (state.preview && ['mail-send-yes', 'mail-test', 'mail-save', 'mail-ed-yes', 'mail-join', 'mail-cancel'].includes(act)) { state.mailUi = {}; state.emailEd = null; rr(); return toast(PREVIEW_MSG); }
   const m = state.mailUi = state.mailUi || {};
   switch (act) {
     case 'mail-close': state.mailUi = {}; return rr();
@@ -2244,14 +2249,16 @@ function contactTerms() {
 // Accounts changed a unit's deal, management fee or fixed amount on the Owners tab: same as the office doing it.
 async function applyContactTerms(list) {
   const M = state.monthId, closed = M && isClosed(M), from = M ? (closed ? addMonths(M, 1) : M) : ownMonth();
-  let n = 0, rebuild = false; const touched = new Set();
+  let n = 0, rebuild = false, ignored = false; const touched = new Set();
   for (const c of list) {
     if (!c.termEdits) continue;
     const o = state.ownersSaved[c.id] = Object.assign({}, H.ownerBook(state.ownersSaved)[c.id] || { id: c.id }, state.ownersSaved[c.id] || {});
     o.termsAt = o.termsAt || {};
+    const okTerms = teamCan(c.byEmail, 'deal');
     for (const [a, e] of Object.entries(c.termEdits)) {
       if (!e || String(e.at || '') <= String(o.termsAt[a] || '')) continue;
       o.termsAt[a] = e.at;
+      if (!okTerms) { ignored = true; continue; } // switched off: marked as seen, never applied
       const r = H.byAcc.get(a); if (!r) continue;
       const st = M ? [...state.statements.values()].find(x => x.acc.split('+').includes(a)) : null;
       const cur = st ? { deal: st.deal, mgmtPct: H.toNum(st.mgmtPct), fixed: H.toNum(st.fixed) } : { deal: H.resolveUnit(r, from, ctx()).deal, mgmtPct: H.toNum(H.resolveUnit(r, from, ctx()).mgmtPct), fixed: null };
@@ -2279,7 +2286,7 @@ async function applyContactTerms(list) {
       if (patch.deal) rebuild = true;
     }
   }
-  if (!n) return 0;
+  if (!n) { if (ignored) { try { await state.store.saveOwners(state.ownersSaved); } catch (e) { /* next time */ } } return 0; }
   await state.store.saveOwners(state.ownersSaved);
   await state.store.saveOverrides(state.overrides);
   if (rebuild && M && !closed) { try { await reconcile(M); await syncExpIn(M, true); } catch (e) { /* next open */ } }
@@ -2301,6 +2308,7 @@ async function applyInvEdits(list) {
   let n = 0;
   for (const c of list) {
     const q = c.invEdit; if (!q || !q.at) continue;
+    if (!teamCan(c.byEmail, 'invoice')) continue; // the office copy below drops it
     const o = H.ownerBook(state.ownersSaved)[c.id]; if (!o || String(q.at) <= String(o.invAt || '')) continue;
     const by = Object.fromEntries(Object.entries(q.by || {}).filter(([b, e]) => e && e.company));
     state.ownersSaved[c.id] = Object.assign({}, o, state.ownersSaved[c.id] || {}, { company: String(q.company || '').trim(), regNo: String(q.regNo || '').trim(), vatNo: String(q.vatNo || '').trim(), entities: by, invAt: q.at });
@@ -2318,6 +2326,8 @@ async function applyOwnerRequests(list) {
   const M = state.monthId, closed = M && isClosed(M), first = M ? (closed ? addMonths(M, 1) : M) : ownMonth();
   let n = 0, low = null; const said = [];
   for (const c of list) {
+    if (c.request === 'onboard' && !teamCan(c.byEmail, 'onboard')) { try { await state.store.deleteContact(c.id); } catch (e) { /* next time */ } continue; }
+    if (c.offboardReq && !c.request && !teamCan(c.byEmail, 'onboard')) continue; // the office copy below drops it
     if (c.request === 'onboard') {
       const name = String(c.name || '').trim(), by = c.byEmail || 'Accounts', from = c.from && c.from >= first ? c.from : first;
       // take the request off first, so a second office tab cannot apply it twice
@@ -2364,6 +2374,7 @@ async function syncContacts() {
   const book0 = H.ownerBook(state.ownersSaved);
   for (const c of list) {
     const o = book0[c.id]; if (!o || c.by !== 'accounts' || String(c.at || '') <= String(o.emailAt || '')) continue;
+    if (!teamCan(c.byEmail, 'owners') && !teamCan(c.byEmail, 'email')) continue; // put back by the office copy below
     const se = c.splitEmails || {};
     if ((c.email || '') === (o.email || '') && JSON.stringify(se) === JSON.stringify(o.splitEmails || {})) continue;
     state.ownersSaved[c.id] = Object.assign({}, o, state.ownersSaved[c.id] || {}, { email: c.email || '', splitEmails: se, emailAt: c.at });
@@ -2390,6 +2401,7 @@ async function syncContacts() {
 
 /* accounts: Owners tab, statement emails only */
 async function accLoadContacts() {
+  if (!accCan('owners') && !accCan('email')) { acc.contacts = []; return; }
   try { acc.contacts = state.store.listContacts ? (await state.store.listContacts()).sort((a, b) => (a.name || '').localeCompare(b.name || '')) : []; } catch (e) { acc.contacts = null; }
 }
 const badEmails = t => String(t || '').split(/[,;\s]+/).filter(Boolean).filter(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
@@ -2404,13 +2416,14 @@ function accOwnersView() {
   const missing = live.filter(contactMissing).length;
   const field = (id, key, val, label) => `<input class="ed wide" data-ac="${esc(id)}" data-ack="${esc(key)}" value="${esc(val || '')}" placeholder="owner@example.com" aria-label="${esc(label)}" autocomplete="off" inputmode="email">`;
   const termRows = (c, b) => (c.terms || []).filter(u => !b || bldOf(u) === b).map(u => { const e = (c.termEdits || {})[u.acc] || {}, deal = e.deal || u.deal, fixed = H.isFixed(deal);
+    if (!accCan('deal')) return `<div class="acc-term"><span class="u">${esc(u.unit)}</span><span>${esc(deal)}${deal === H.COMPANY ? '' : fixed ? (u.season ? ` · peak ${H.money(u.season.peak)}, off-peak ${H.money(u.season.off)}` : u.fixed != null && u.fixed !== '' ? ' · ' + H.money(H.toNum(u.fixed)) : '') : u.mgmtPct != null && u.mgmtPct !== '' ? ' · ' + esc(u.mgmtPct) + '% fee' : ''}</span></div>`;
     return `<div class="acc-term"><span class="u">${esc(u.unit)}</span><select class="ed" data-at="${esc(c.id)}" data-atu="${esc(u.acc)}" data-atk="deal" aria-label="Deal for ${esc(u.unit)}">${H.DEALS.map(x => `<option ${x === deal ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
       ${deal === H.COMPANY ? '' : fixed && u.season && !e.deal ? `<span class="saved">Peak ${H.money(u.season.peak)} (${esc(H.seasonText(u.season))}), off-peak ${H.money(u.season.off)}. The office sets these.</span>` : fixed ? `<label>Fixed R <input class="ed money" data-at="${esc(c.id)}" data-atu="${esc(u.acc)}" data-atk="fixed" value="${esc(e.fixed ?? u.fixed ?? '')}" inputmode="decimal" aria-label="Fixed amount for ${esc(u.unit)}"></label>`
         : `<label>Fee <input class="ed small" data-at="${esc(c.id)}" data-atu="${esc(u.acc)}" data-atk="mgmtPct" value="${esc(e.mgmtPct ?? u.mgmtPct ?? '')}" inputmode="decimal" aria-label="Management fee % for ${esc(u.unit)}"> %</label>`}</div>`; }).join('');
   const offState = c => c.offboard ? `<div><span class="chip warn">Leaving · no statements from ${esc(H.monthLabel(c.offboard.from))}</span></div>`
     : c.offboardReq ? `<div><span class="chip warn">Offboarding from ${esc(H.monthLabel(c.offboardReq.from))} · waiting for the office</span> <button class="btn link" data-acc-act="off-undo" data-id="${esc(c.id)}">Cancel</button></div>`
-    : `<button class="btn link danger" data-acc-act="off" data-id="${esc(c.id)}">Offboard</button>`;
-  const invBtn = c => c.inv ? `<button class="btn link" data-acc-act="inv" data-id="${esc(c.id)}">Invoice details</button>${c.invEdit ? ' <span class="chip">waiting for the office</span>' : ''}` : '';
+    : accCan('onboard') ? `<button class="btn link danger" data-acc-act="off" data-id="${esc(c.id)}">Offboard</button>` : '';
+  const invBtn = c => c.inv && accCan('invoice') ? `<button class="btn link" data-acc-act="inv" data-id="${esc(c.id)}">Invoice details</button>${c.invEdit ? ' <span class="chip">waiting for the office</span>' : ''}` : '';
   const invForm = c => { if (!acc.inv || acc.inv.id !== c.id) return ''; const f = acc.inv;
     const box = (k, label, ph, b) => `<div class="fld"><label>${label}</label><input class="ed" data-inv="${b ? esc(b) + '|' : ''}${k}" value="${esc(b ? f.by[b][k] : f[k])}" placeholder="${esc(ph)}" autocomplete="off"></div>`;
     return `<tr class="acc-offrow"><td colspan="4"><div class="acc-onb"><b>Invoice details for ${esc(c.name)}</b>
@@ -2434,8 +2447,8 @@ function accOwnersView() {
   const groups = sortBy !== 'bld' ? [] : (() => { const m = new Map(); for (const c of list) { const bs = [...new Set((c.terms || []).map(bldOf))]; for (const b of bs.length ? bs : ['Not linked to a unit yet']) (m.get(b) || m.set(b, []).get(b)).push(c); }
     return [...m.entries()].sort((x, y) => (order.indexOf(x[0]) + 1 || 999) - (order.indexOf(y[0]) + 1 || 999)); })();
   return `<div class="stage-head"><div><h1>Owners</h1><p class="lead" style="margin:0">Each owner's statement email and, per unit, the deal and management fee (or fixed amount). Changes save as you type and go onto ${esc(H.monthLabel(acc.id || ''))}'s statements.</p></div>
-    <div class="sum"><div><span class="k">Owners</span><span class="v num">${live.length}</span></div><div><span class="k">No email yet</span><span class="v num">${missing}</span></div><button class="btn primary" data-acc-act="onb">+ Add owner</button></div></div>
-  ${acc.onb ? accOnbForm(live) : ''}
+    <div class="sum"><div><span class="k">Owners</span><span class="v num">${live.length}</span></div><div><span class="k">No email yet</span><span class="v num">${missing}</span></div>${accCan('onboard') ? '<button class="btn primary" data-acc-act="onb">+ Add owner</button>' : ''}</div></div>
+  ${acc.onb && accCan('onboard') ? accOnbForm(live) : ''}
   ${reqs.length ? `<div class="note info" style="margin:0 0 12px"><b>Waiting for the office to set up</b>${reqs.map(r => `<div>${esc(r.name)} · ${esc((r.units || []).map(a => { const x = H.byAcc.get(a); return x ? x.property + ' ' + unitName(x) : a; }).join(', ') || 'no units yet')} · from ${esc(H.monthLabel(r.from))} <button class="btn link" data-acc-act="onb-undo" data-id="${esc(r.id)}">Cancel</button></div>`).join('')}<div class="saved">This happens the next time the office opens the site.</div></div>` : ''}
   <div class="mail-row" style="margin:0 0 12px"><input type="search" class="ed" id="acc-oq" placeholder="Find an owner or unit" value="${esc(acc.oq || '')}" style="min-width:260px" aria-label="Find an owner or unit">
     <label class="tick"><input type="checkbox" id="acc-om" ${acc.onlyMissing ? 'checked' : ''}> Only owners without an email</label>
@@ -2531,15 +2544,183 @@ const accContactSave = (() => { const tm = {}; return id => { clearTimeout(tm[id
     try { await state.store.saveContact(c); const e = document.querySelector(`[data-acv="${CSS.escape(id)}"]`); if (e) e.textContent = bad.length ? `Saved, but check: ${bad.join(', ')}` : 'Saved'; }
     catch (x) { toast('Could not save. Check your connection.'); } }, 700); }; })();
 
+/* ------------------------------------------------------------------ team
+   Who can sign in, and what each accounts login may do. Each person is a plain
+   doc at team/{email} (plain fields, so the database rules can read them too):
+   { email, name, role: 'accounts' | 'office', active, perms: { expenses: true, ... } }.
+   No doc yet means everything on, the same as before the Team screen existed.
+   The rules check these on every read and write. Changes that ride inside a saved
+   doc (a deal change on an expenses doc, say) are also checked when the office takes
+   them in, so a switched-off change is thrown away rather than applied. */
+const PERMS = [
+  ['expenses', 'Expenses', 'Type each unit\'s expenses for the month'],
+  ['deal', 'Deal type and fee', 'Change a unit\'s deal type, management fee or fixed amount'],
+  ['changeovers', 'Changeover fees', 'Switch changeover fees on or off and type the number of changeovers'],
+  ['final', 'Final statements', 'See and download signed-off owner statements (Final tab)'],
+  ['email', 'Email owners', 'Send, schedule and resend statements, and fix an owner\'s address there'],
+  ['owners', 'Owners list', 'See owners, their units and statement emails, and edit the emails (Owners tab)'],
+  ['onboard', 'Add and offboard owners', 'Send the office a new owner to set up, or an owner to offboard'],
+  ['invoice', 'Invoice details', 'Edit the company, registration and VAT numbers printed on statements'],
+];
+const PERM_NEEDS = { email: 'final', onboard: 'owners', invoice: 'owners' };
+const PERM_LABEL = Object.fromEntries(PERMS.map(p => [p[0], p[1]]));
+// in the database rules by name: always full access, never switched off from here
+const OFFICE_FIXED = ['josh@thehappyhomeza.com', 'john@thehappyhomeza.com'];
+const TEAM_DEFAULT = { 'layla@thehappyhomeza.com': { email: 'layla@thehappyhomeza.com', name: 'Layla', role: 'accounts', active: true } };
+const allPerms = () => Object.fromEntries(PERMS.map(p => [p[0], true]));
+const permsOf = m => Object.assign(allPerms(), (m && m.perms) || {});
+const permOk = (m, p) => { if (!m) return true; if (m.active === false) return false; if (m.role === 'office') return true; const x = permsOf(m); return x[p] !== false && (!PERM_NEEDS[p] || x[PERM_NEEDS[p]] !== false); };
+const lc = e => String(e || '').trim().toLowerCase();
+// office side: may the person who saved this change make it?
+const teamCan = (email, p) => permOk((state.team || {})[lc(email)], p);
+// accounts side: what this screen shows (in a preview, the person being previewed)
+const accCan = p => permOk(acc.member, p);
+const memberName = m => (m && m.name) || (m && m.email ? m.email.split('@')[0].replace(/^./, c => c.toUpperCase()) : 'Accounts');
+function teamList() {
+  const all = Object.assign({}, TEAM_DEFAULT, state.team || {});
+  for (const e of OFFICE_FIXED) if (!all[e]) all[e] = { email: e, role: 'office', active: true, fixed: true };
+  return Object.values(all).sort((a, b) => (a.role === 'office') - (b.role === 'office') || memberName(a).localeCompare(memberName(b)));
+}
+async function loadTeam() {
+  if (!FB.db || !FB.db.fs) { state.team = {}; return state.team; }
+  try { const q = await FB.db.fs.collection('team').get(); state.team = Object.fromEntries(q.docs.map(d => [d.id, Object.assign({ email: d.id }, d.data())])); }
+  catch (e) { state.team = state.team || {}; }
+  return state.team;
+}
+async function saveMember(m) {
+  const doc = { email: lc(m.email), name: String(m.name || '').trim(), role: m.role === 'office' ? 'office' : 'accounts', active: m.active !== false, perms: permsOf(m), at: new Date().toISOString(), by: FB.user ? FB.user.email : '' };
+  await FB.db.fs.collection('team').doc(doc.email).set(doc);
+  state.team = Object.assign({}, state.team || {}, { [doc.email]: doc });
+  if (acc.member && lc(acc.member.email) === doc.email) acc.member = doc;
+  return doc;
+}
+// A new person's Firebase login, made on a second connection so the office stays signed in.
+async function createLogin(email, pin) {
+  let app2; try { app2 = firebase.app('team'); } catch (e) { app2 = firebase.initializeApp(window.FIREBASE_CONFIG, 'team'); if (window.FIREBASE_EMULATOR) app2.auth().useEmulator('http://127.0.0.1:9099', { disableWarnings: true }); }
+  const au = app2.auth();
+  try { await au.createUserWithEmailAndPassword(email, pinPassword(pin)); return 'made'; }
+  catch (e) { if (/email-already-in-use/.test(e.code || '')) return 'exists'; throw e; }
+  finally { try { await au.signOut(); } catch (e) { /* fine */ } }
+}
+const PREVIEW_KEY = 'cch-preview';
+function previewAs(email) { try { sessionStorage.setItem(PREVIEW_KEY, lc(email)); } catch (e) { return toast('This browser blocked the preview. Allow site data and try again.'); } location.reload(); }
+function previewExit() { try { sessionStorage.removeItem(PREVIEW_KEY); } catch (e) { /* fine */ } location.reload(); }
+function previewWanted() { try { return sessionStorage.getItem(PREVIEW_KEY) || ''; } catch (e) { return ''; } }
+const PREVIEW_MSG = 'Preview only: nothing is saved. Sign in as them to make this change.';
+// Reads go through as normal; anything that would save is stopped.
+function PreviewStore(inner) {
+  const out = {};
+  for (const k of Object.keys(inner)) out[k] = typeof inner[k] === 'function' && /^(save|delete|ask)/.test(k) ? async () => { toast(PREVIEW_MSG); } : inner[k];
+  return out;
+}
+// the switches for one person, used on the Team tab and in the preview bar
+function permSwitches(m) {
+  const p = permsOf(m), off = m.active === false;
+  return `<div class="perm-grid">${PERMS.map(([k, l, help]) => { const need = PERM_NEEDS[k], blocked = need && p[need] === false;
+    return `<label class="perm${p[k] && !blocked && !off ? ' on' : ''}${blocked || off ? ' dim' : ''}"><input type="checkbox" data-tp="${esc(m.email)}" data-tk="${k}" ${p[k] ? 'checked' : ''} ${off ? 'disabled' : ''}>
+      <span><b>${esc(l)}</b><small>${esc(help)}${blocked ? ` · needs ${esc(PERM_LABEL[need])}` : ''}</small></span></label>`; }).join('')}</div>`;
+}
+function teamView() {
+  if (!FB.on) return `<h1>Team</h1><div class="col"><div class="empty">The Team screen works on the online site (Netlify), where everyone signs in.</div></div>`;
+  const list = teamList(), f = state.teamAdd;
+  return `<div class="stage-head"><div><h1>Team</h1><p class="lead" style="margin:0">Who can sign in and what they can do. Switches save straight away and apply on their next click. Use View as to see their screen exactly as they do.</p></div>
+    <div class="sum"><button class="btn primary" data-act="team-add">+ Add team member</button></div></div>
+  ${f ? teamAddForm(f) : ''}
+  <div class="team">${list.map(m => { const office = m.role === 'office', off = m.active === false;
+    return `<div class="panel team-card${off ? ' off' : ''}"><div class="panel-h"><div><h2>${esc(memberName(m))}${office ? ' <span class="chip">Office · everything</span>' : ' <span class="chip">Accounts</span>'}${off ? ' <span class="chip bad">No access</span>' : ''}</h2><div class="saved">${esc(m.email)}${m.at ? ` · changed ${esc(new Date(m.at).toLocaleDateString('en-ZA'))}${m.by ? ' by ' + esc(m.by.split('@')[0]) : ''}` : ''}</div></div>
+      <div class="own-act">${!office && !off ? `<button class="btn" data-act="team-view" data-email="${esc(m.email)}">View as ${esc(memberName(m))}</button>` : ''}
+        ${m.fixed ? '<span class="saved">Set in the database rules</span>' : `<button class="btn link${off ? '' : ' danger'}" data-act="team-active" data-email="${esc(m.email)}">${off ? 'Give access again' : 'Turn off access'}</button>`}</div></div>
+      ${office ? '' : `<div class="panel-b">${permSwitches(m)}</div>`}</div>`; }).join('')}</div>
+  <div class="note info" style="margin-top:14px">The switches are checked by the database itself, not just hidden on screen. They need the updated database rules (Firebase console, Firestore, Rules) to be published once.</div>`;
+}
+function teamAddForm(f) {
+  return `<div class="panel" style="margin:0 0 14px"><div class="panel-h"><h2>Add a team member</h2><button class="btn link" data-act="team-add-no">Close</button></div><div class="panel-b">
+    <div class="form">
+      <div class="fld"><label for="tm-name">Name</label><input class="ed" id="tm-name" data-tm="name" value="${esc(f.name)}" autocomplete="off"></div>
+      <div class="fld"><label for="tm-email">Email</label><input class="ed" id="tm-email" data-tm="email" value="${esc(f.email)}" inputmode="email" autocomplete="off" placeholder="name@thehappyhomeza.com"></div>
+      <div class="fld"><label for="tm-role">Access</label><select class="ed wide" id="tm-role" data-tm="role"><option value="accounts" ${f.role !== 'office' ? 'selected' : ''}>Accounts: only what you switch on</option><option value="office" ${f.role === 'office' ? 'selected' : ''}>Office: everything, like you</option></select></div>
+      <div class="fld"><label for="tm-pin">Their PIN</label><input class="ed" id="tm-pin" data-tm="pin" value="${esc(f.pin)}" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="4 to 8 digits"><span class="help">Use one nobody else has.</span></div>
+    </div>
+    ${f.role !== 'office' ? `<div class="subh">What they can do</div>${permSwitches(Object.assign({ email: '__new' }, f))}` : ''}
+    <div class="note info" style="margin:0">The first time, they click "Sign in with email instead" and type their email and this PIN. After that the PIN on its own works on that device.</div>
+    ${f.err ? `<div class="note bad">${esc(f.err)}</div>` : ''}
+    <div class="modal-act"><button class="btn" data-act="team-add-no">Cancel</button><button class="btn primary" data-act="team-add-yes" ${f.busy ? 'disabled' : ''}>${f.busy ? 'Adding…' : 'Add'}</button></div></div></div>`;
+}
+// the bar on top of a preview: who it is, and their switches to change on the spot
+function previewBar() {
+  const m = acc.member; if (!state.preview || !m) return '';
+  return `<div class="pv-bar"><div class="pv-row"><span><b>Viewing as ${esc(memberName(m))}</b> · this is exactly what their login shows. Nothing you change here is saved.</span>
+    <span class="pv-act"><button class="btn" data-act="team-pv-perms" aria-expanded="${!!acc.pvOpen}">${acc.pvOpen ? 'Hide permissions' : 'Change permissions'}</button><button class="btn primary" data-act="team-pv-exit">Back to office</button></span></div>
+    ${acc.pvOpen ? `<div class="pv-perms">${permSwitches(m)}</div>` : ''}</div>`;
+}
+async function teamAction(act, t) {
+  const email = t.dataset.email;
+  if (act === 'team-view') return previewAs(email);
+  if (act === 'team-pv-exit') return previewExit();
+  if (act === 'team-pv-perms') { acc.pvOpen = !acc.pvOpen; return accRender(); }
+  if (act === 'team-add') { state.teamAdd = { name: '', email: '', role: 'accounts', pin: '', perms: allPerms() }; render(); const n = $('#tm-name'); if (n) n.focus(); return; }
+  if (act === 'team-add-no') { state.teamAdd = null; return render(); }
+  if (act === 'team-active') {
+    const m = teamList().find(x => x.email === email); if (!m || m.fixed) return;
+    try { await saveMember(Object.assign({}, m, { active: m.active === false })); } catch (e) { return toast('Could not save. Publish the new database rules first.'); }
+    render(); return toast(m.active === false ? `${memberName(m)} can sign in again` : `${memberName(m)} can no longer see anything`);
+  }
+  if (act === 'team-add-yes') {
+    const f = state.teamAdd; if (!f || f.busy) return;
+    const e = lc(f.email);
+    f.err = !f.name.trim() ? 'Type their name.' : !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) ? 'Check the email address.' : (state.team || {})[e] || TEAM_DEFAULT[e] || OFFICE_FIXED.includes(e) ? 'This person is already on the team.' : !/^\d{4,8}$/.test(f.pin) ? 'The PIN must be 4 to 8 digits.' : '';
+    if (f.err) return render();
+    f.busy = true; render();
+    try {
+      const made = await createLogin(e, f.pin);
+      await saveMember({ email: e, name: f.name, role: f.role, active: true, perms: f.perms });
+      state.teamAdd = null; render();
+      toast(made === 'exists' ? `${f.name} added. They already had a login, so their old password or PIN stays.` : `${f.name} added. Their PIN is ${f.pin}.`);
+    } catch (x) { f.busy = false; f.err = /weak-password/.test(x.code || '') ? 'Pick a longer PIN.' : /permission/.test(x.code || x.message || '') ? 'Could not save. Publish the new database rules first.' : 'Could not add them: ' + (x.message || x.code || x); render(); }
+  }
+}
+async function setPerm(email, k, on) {
+  if (email === '__new') { const f = state.teamAdd; if (f) { f.perms = Object.assign(allPerms(), f.perms, { [k]: on }); render(); } return; }
+  const m = teamList().find(x => x.email === email); if (!m) return;
+  try { await saveMember(Object.assign({}, m, { perms: Object.assign(permsOf(m), { [k]: on }) })); }
+  catch (e) { toast('Could not save. Publish the new database rules first.'); return state.preview ? accRender() : render(); }
+  toast(`${PERM_LABEL[k]} ${on ? 'on' : 'off'} for ${memberName(m)}`);
+  if (state.preview) await accApplyPerms(); else render();
+}
+document.addEventListener('change', e => {
+  const d = e.target.dataset || {};
+  if (d.tp) return setPerm(d.tp, d.tk, e.target.checked);
+  if (d.tm && state.teamAdd) { state.teamAdd[d.tm] = e.target.value; if (d.tm === 'role') render(); }
+});
+document.addEventListener('input', e => { const d = e.target.dataset || {}; if (d.tm && state.teamAdd && e.target.tagName !== 'SELECT') { state.teamAdd[d.tm] = e.target.value; if (state.teamAdd.err) { state.teamAdd.err = ''; } } });
+
 /* ---- the accounts screen */
 const acc = { osort: pref('osort') || 'az', months: [], id: null, meta: null, docs: {}, b: null, u: null, level: 'building', q: '', view: 'exp', finals: [], contacts: [], oq: '', onlyMissing: false };
-async function startAccounts() {
+async function startAccounts(opts) {
   state.role = 'accounts';
   let store = FB.db ? DbStore(FB.db) : null;
   if (!store && window.claude && typeof window.claude.use === 'function') { try { const db = await window.claude.use('db'); if (db) store = DbStore(db); } catch (e) { store = null; } }
   state.store = store || LocalStore();
+  const pv = opts && opts.preview;
+  if (pv) { // the office looking at someone's screen: their switches, nothing saved
+    state.preview = true; state.store = PreviewStore(state.store);
+    acc.member = Object.assign({}, teamList().find(m => m.email === pv) || { email: pv, role: 'accounts', active: true });
+  } else acc.member = await myMember();
+  accPickView();
   try { acc.months = (await state.store.listExpMonths()).sort((a, b) => b.id.localeCompare(a.id)); } catch (e) { acc.months = []; }
   if (acc.months.length) await accOpen(acc.months[0].id); else accRender();
+}
+async function myMember() {
+  if (!FB.db || !FB.db.fs || !FB.user) return null;
+  try { const d = await FB.db.fs.collection('team').doc(lc(FB.user.email)).get(); return d.exists ? Object.assign({ email: d.id }, d.data()) : null; } catch (e) { return null; }
+}
+const accTabs = () => [['exp', 'Expenses'], ['final', 'Final'], ['owners', 'Owners']].filter(([k]) => k === 'exp' ? accCan('expenses') || accCan('deal') || accCan('changeovers') : k === 'final' ? accCan('final') : accCan('owners'));
+function accPickView() { const tabs = accTabs(); if (!tabs.some(t => t[0] === acc.view)) acc.view = tabs.length ? tabs[0][0] : 'none'; }
+// switches changed (preview bar, or the office changed them while this login was open)
+async function accApplyPerms() {
+  accPickView();
+  if (acc.id) await Promise.all([accLoadFinals(), accLoadContacts(), loadOutbox()]);
+  accRender();
 }
 async function accOpen(id) {
   acc.id = id; acc.meta = acc.months.find(m => m.id === id); acc.b = null; acc.u = null; acc.level = 'building';
@@ -2551,6 +2732,7 @@ async function accOpen(id) {
   accRender();
 }
 async function accLoadFinals() {
+  if (!accCan('final')) { acc.finals = []; return; }
   try { acc.finals = state.store.getOwnerFinals ? await state.store.getOwnerFinals(acc.id) : []; } catch (e) { acc.finals = null; } // null: not allowed yet
 }
 /* Final tab for accounts: signed-off owner statements to download and send. No reopen. */
@@ -2559,7 +2741,7 @@ function accFinalView() {
   const order = [...new Set([...H.byAcc.values()].map(r => r.property))];
   const fin = acc.finals.slice().sort((a, b) => order.indexOf(a.building) - order.indexOf(b.building) || (a.owner || '').localeCompare(b.owner || ''));
   const n = fin.reduce((t, s) => t + (H.parseSplit(s.split).length || 1), 0);
-  const mo = mailOn();
+  const mo = mailOn() && accCan('email');
   return `<div class="stage-head"><div><h1>Final · ${esc(H.monthLabel(acc.id))}</h1><p class="lead" style="margin:0">Signed-off statements, ready to send to owners.</p></div>
     <div class="sum"><div><span class="k">Final</span><span class="v num">${fin.length}</span></div><button class="btn primary big" data-acc-act="zip" ${fin.length ? '' : 'disabled'}>Download all ${n} as ZIP</button></div></div>
   ${mo && fin.length ? mailCardHtml() : ''}${mailDialog()}
@@ -2601,11 +2783,11 @@ function accRenderNow() {
     <div class="brand"><img src="${window.HH_LOGO.onDark}" alt="${esc(H.SET['Trading as'])}"><span>Expenses</span></div>
     ${units.length && acc.view === 'exp' ? `<div class="gsearch"><input id="acc-q" type="search" placeholder="Find a unit or owner" value="${esc(acc.q)}" autocomplete="off" aria-label="Find a unit or owner"></div>` : ''}
     <div class="month-pick">${acc.months.length ? `<label for="acc-month">Month</label><select id="acc-month">${acc.months.map(m => `<option value="${m.id}" ${m.id === acc.id ? 'selected' : ''}>${esc(H.monthLabel(m.id))}</option>`).join('')}</select>` : ''}
-      <button class="btn link" data-acc-act="signout" style="color:var(--bar-muted)">Sign out</button></div>
+      ${state.preview ? '' : `<button class="btn link" data-acc-act="signout" style="color:var(--bar-muted)">Sign out</button>`}</div>
   </div>
-  <nav class="tabs" role="tablist">${[['exp', 'Expenses', null], ['final', 'Final', acc.finals ? acc.finals.length : null], ['owners', 'Owners', null]].map(([k, l, n]) => `<button class="tab" role="tab" data-acc-tab="${k}" aria-selected="${acc.view === k}">${l}${n != null && acc.id ? `<span class="count">${n}</span>` : ''}</button>`).join('')}</nav></header>
+  <nav class="tabs" role="tablist">${accTabs().map(([k, l]) => [k, l, k === 'final' ? (acc.finals ? acc.finals.length : null) : null]).map(([k, l, n]) => `<button class="tab" role="tab" data-acc-tab="${k}" aria-selected="${acc.view === k}">${l}${n != null && acc.id ? `<span class="count">${n}</span>` : ''}</button>`).join('')}</nav></header>${previewBar()}
   <main><div class="wrap">
-    ${acc.view === 'owners' ? accOwnersView() : acc.view === 'final' ? accFinalView() : `
+    ${acc.view === 'none' ? `<div class="col"><div class="empty">Nothing is switched on for this login yet. Ask the office to give you access on their Team screen.</div></div>` : acc.view === 'owners' ? accOwnersView() : acc.view === 'final' ? accFinalView() : `
     <div class="stage-head"><div><h1>Expenses${acc.id ? ' · ' + esc(H.monthLabel(acc.id)) : ''}</h1><p class="lead" style="margin:0">Pick a building and unit, then type the expenses for the month. Changes save as you type.</p></div></div>
     ${!units.length ? `<div class="col"><div class="empty">No month is open for expenses yet. Ask the office to upload this month's files.</div></div>` : `
     <div class="browser" data-level="${acc.level}">
@@ -2618,17 +2800,20 @@ function accRenderNow() {
         <div class="st-actions"><button class="btn link back" data-aback="owner">‹ Units</button><div class="who"><b>${esc(cur.building)} · ${esc(accUnitName(cur))}</b><span>${esc(cur.owner || 'Owner not on file')}</span></div><span id="acc-saved" class="saved"></span></div>
         <div class="panel-b">
           ${acc.meta && acc.meta.closed ? `<div class="note" style="margin:0 0 12px"><b>${esc(H.monthLabel(acc.id))} is closed off.</b> Changes here no longer reach the statements.</div>` : ''}
-          <div class="acc-co"><label for="acc-deal">Deal</label> <select id="acc-deal" class="ed" data-ae-deal="1">${H.DEALS.concat(cur.deal && !H.DEALS.includes(cur.deal) ? [cur.deal] : []).map(x => `<option ${x === (cur.deal || 'Management') ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
-          ${toOwner(cur) ? `<div class="acc-co"><label class="tick"><input type="checkbox" id="acc-cofee" data-ae-co="1" ${d.co ? 'checked' : ''}> Charge changeover fees on this unit</label></div>` : ''}
-          ${d.co && toOwner(cur) ? `<div class="subh">Changeovers for ${esc(H.monthLabel(acc.id))}</div>
+          <div class="acc-co"><label for="acc-deal">Deal</label> ${accCan('deal') ? `<select id="acc-deal" class="ed" data-ae-deal="1">${H.DEALS.concat(cur.deal && !H.DEALS.includes(cur.deal) ? [cur.deal] : []).map(x => `<option ${x === (cur.deal || 'Management') ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : `<b id="acc-deal">${esc(cur.deal || 'Management')}</b>`}</div>
+          ${toOwner(cur) && accCan('changeovers') ? `<div class="acc-co"><label class="tick"><input type="checkbox" id="acc-cofee" data-ae-co="1" ${d.co ? 'checked' : ''}> Charge changeover fees on this unit</label></div>` : ''}
+          ${d.co && toOwner(cur) && accCan('changeovers') ? `<div class="subh">Changeovers for ${esc(H.monthLabel(acc.id))}</div>
           <div class="acc-co"><label for="acc-arr">Number of changeovers (arrivals)${d.coUnits > 1 ? ` for all ${d.coUnits} units` : ''}</label> <input id="acc-arr" class="ed small" data-ae-arr="1" value="${esc(H.toNum(d.arrivals) || '')}" inputmode="numeric" aria-label="Number of changeovers"></div>` : ''}
           <div class="note ${toOwner(cur) ? '' : 'info'}" style="margin:0 0 12px">${toOwner(cur) ? '<b>Goes to the owner.</b> These expenses come off the owner\'s payout, so they are needed before the statement goes out.' : (cur.deal === 'Fixed management' ? `<b>Internal only (Fixed management).</b> The owner gets a fixed amount, so these expenses never come off their payout. They are kept for the company's own tracking.` : `<b>Internal only (${esc(cur.deal)}).</b> No owner statement goes out for this unit. Expenses here are kept for the company's own tracking.`)}</div>
           <div class="subh">Expenses for ${esc(H.monthLabel(acc.id))}</div>
-          <table class="t acc-exp"><tbody>${d.items.map((i, k) => `<tr><td><input class="ed" data-ae="${k}.label" value="${esc(i.label)}" placeholder="e.g. Electricity" aria-label="Expense name"></td><td class="r" style="white-space:nowrap">R <input class="ed money" data-ae="${k}.amount" value="${esc(H.toNum(i.amount) || '')}" inputmode="decimal" aria-label="Amount"> <button class="x" data-acc-act="del" data-i="${k}" aria-label="Remove">×</button></td></tr>`).join('')}
-            <tr><td><button class="btn link" data-acc-act="add">+ Add expense</button></td><td class="r"><b>Total <span class="num" id="acc-total">${H.money(total)}</span></b></td></tr></tbody></table>
+          ${accCan('expenses') ? `<table class="t acc-exp"><tbody>${d.items.map((i, k) => `<tr><td><input class="ed" data-ae="${k}.label" value="${esc(i.label)}" placeholder="e.g. Electricity" aria-label="Expense name"></td><td class="r" style="white-space:nowrap">R <input class="ed money" data-ae="${k}.amount" value="${esc(H.toNum(i.amount) || '')}" inputmode="decimal" aria-label="Amount"> <button class="x" data-acc-act="del" data-i="${k}" aria-label="Remove">×</button></td></tr>`).join('')}
+            <tr><td><button class="btn link" data-acc-act="add">+ Add expense</button></td><td class="r"><b>Total <span class="num" id="acc-total">${H.money(total)}</span></b></td></tr></tbody></table>`
+          : `<table class="t acc-exp"><tbody>${d.items.map(i => `<tr><td>${esc(i.label)}</td><td class="r num">${H.money(H.toNum(i.amount))}</td></tr>`).join('') || '<tr><td colspan="2" class="saved">None yet</td></tr>'}
+            <tr><td class="saved">The office types the expenses for this login.</td><td class="r"><b>Total <span class="num" id="acc-total">${H.money(total)}</span></b></td></tr></tbody></table>`}
         </div>` : `<div class="empty">Pick a unit to fill in its expenses.</div>`}</section>
     </div>`}`}
   </div></main>`;
+  const top = $('.top'); if (top) document.documentElement.style.setProperty('--top-h', top.offsetHeight + 'px');
 }
 const accSave = (() => { const tm = {}; return (u) => { clearTimeout(tm[u]); const el = $('#acc-saved'); if (el) el.textContent = 'Saving…';
   tm[u] = setTimeout(async () => { const d = acc.docs[u]; d.at = new Date().toISOString(); d.by = 'accounts'; d.byEmail = whoAmI();
@@ -2815,6 +3000,7 @@ document.addEventListener('click', async e => {
   if (act.startsWith('own-')) return ownersAction(act, t);
   if (act.startsWith('mail-')) return mailAction(act, t);
   if (act.startsWith('b24-')) return b24Action(act, t);
+  if (act.startsWith('team-')) return teamAction(act, t);
   const s = state.acc ? state.statements.get(state.acc) : null;
   const stage = STAGE_BY_TAB[state.tab];
   switch (act) {
@@ -2937,6 +3123,10 @@ document.addEventListener('click', async e => {
 });
 // Accounts picks up deal changes made by the office (e.g. a unit moved to Fixed management).
 window.addEventListener('focus', async () => {
+  if (state.role !== 'accounts' || state.preview || !FB.user) return;
+  const m = await myMember(); if (JSON.stringify(m) !== JSON.stringify(acc.member)) { acc.member = m; await accApplyPerms(); }
+});
+window.addEventListener('focus', async () => {
   if (state.role !== 'accounts' || !acc.id || !state.store) return;
   try { const ms = await state.store.listExpMonths(); const m = ms.find(x => x.id === acc.id); const before = JSON.stringify(acc.finals); if (m && JSON.stringify(m.units) !== JSON.stringify(acc.meta && acc.meta.units)) { acc.months = ms.sort((a, b) => b.id.localeCompare(a.id)); acc.meta = m; } await accLoadFinals(); if (acc.meta === m || JSON.stringify(acc.finals) !== before) accRender(); } catch (e) { /* next focus */ }
 });
@@ -3012,7 +3202,9 @@ function fbStart() {
     FB.user = user;
     const role = await fbRole(fs);
     document.body.classList.remove('locked');
-    if (role === 'owner') start();
+    const pv = previewWanted();
+    if (role === 'owner' && pv) { await loadTeam(); startAccounts({ preview: pv }); }
+    else if (role === 'owner') start();
     else if (role === 'accounts') startAccounts();
     else fbMessage(`${user.email} is signed in but has not been given access. Ask the office to add this email.`, true);
   });
@@ -3061,7 +3253,9 @@ function showFbLogin(mode) {
     const pin = newpin.value.trim();
     if (pin && !/^\d{4,8}$/.test(pin)) { err.textContent = 'The PIN must be 4 to 8 digits.'; newpin.focus(); return; }
     try {
-      const cred = await firebase.auth().signInWithEmailAndPassword(email.value.trim(), pass.value);
+      let cred; // a new team member signs in the first time with their email and PIN
+      if (/^\d{4,8}$/.test(pass.value)) { try { cred = await firebase.auth().signInWithEmailAndPassword(email.value.trim(), pinPassword(pass.value)); } catch (x) { if (/too-many|network/.test(x && x.code || '')) throw x; } }
+      if (!cred) cred = await firebase.auth().signInWithEmailAndPassword(email.value.trim(), pass.value);
       try { localStorage.setItem(FB_LAST, email.value.trim()); } catch (x) { /* ask next time */ }
       if (pin) cred.user.updatePassword(pinPassword(pin)).then(() => toast(`PIN set. Next time just type ${pin.replace(/./g, '•')} to sign in.`), () => toast('Signed in, but the PIN could not be set. Try again from the sign-in screen.'));
     } catch (x) {

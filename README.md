@@ -28,4 +28,4 @@ The Beds24 key lives only in the Apps Script's properties, never in this reposit
 
 ## Database rules
 
-`firestore.rules.template` holds the Firestore rules. Fill in the office and accounts emails, then publish them in the Firebase console.
+`firestore.rules.template` holds the Firestore rules. Fill in the office and accounts emails, then publish them in the Firebase console. The rules also read each person's switches from `team/{email}` (the office's Team screen).
