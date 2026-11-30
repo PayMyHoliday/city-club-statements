@@ -35,9 +35,17 @@ service cloud.firestore {
     match /exp/{rest=**} {
       allow read: if accounts();
     }
+    // accounts may start the unit list of a month the office hasn't opened yet (expenses sheet uploaded early), never change one
+    match /exp/{month} {
+      allow create: if can('expenses');
+    }
     // a unit's expenses, deal change and changeover count; the office checks each switch again when it takes them in
     match /exp/{month}/units/{acc} {
       allow write: if can('expenses') || can('deal') || can('changeovers');
+    }
+    // notes for the office's screen: an accounts login uploaded the expenses sheet or says the month is done
+    match /notices/{id} {
+      allow create: if accounts() && request.resource.data.byEmail == email() && request.resource.data.seen == false;
     }
     match /months/{month}/statements/{acc} {
       allow read: if can('final') && resource.data.ownerFinal == true;

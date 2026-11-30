@@ -172,7 +172,7 @@ async function start() {
     } catch (e) { store = null; }
   }
   state.store = store || LocalStore();
-  if (FB.on) await loadTeam();
+  if (FB.on) { await loadTeam(); await loadNotices(); }
   try {
     state.months = (await state.store.listMonths()).sort((a, b) => b.id.localeCompare(a.id));
     state.overrides = await state.store.getOverrides();
@@ -752,7 +752,7 @@ function renderNow() { // shared handlers re-render whichever screen is open
         ${t.step ? `<span class="step">${t.step}</span>` : ''}${esc(t.label)}${t.count != null && state.monthId ? `<span class="count">${t.count}</span>` : ''}</button>`).join('')}
     </nav>
   </header>
-  <main><div class="wrap">${state.busy && !state.store ? `<div class="loading">Loading your statements…</div>` : body()}</div></main>${state.confirm === 'new-month' ? newMonthDialog() : ''}${state.alloc ? allocDialog() : ''}`;
+  ${noticesHtml()}<main><div class="wrap">${state.busy && !state.store ? `<div class="loading">Loading your statements…</div>` : body()}</div></main>${state.confirm === 'new-month' ? newMonthDialog() : ''}${state.alloc ? allocDialog() : ''}`;
   if (state.busy && state.store) toastBusy(state.busy); else hideBusy();
   const top = $('.top'); if (top) document.documentElement.style.setProperty('--top-h', top.offsetHeight + 'px');
 }
@@ -2694,6 +2694,158 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => { const d = e.target.dataset || {}; if (d.tm && state.teamAdd && e.target.tagName !== 'SELECT') { state.teamAdd[d.tm] = e.target.value; if (state.teamAdd.err) { state.teamAdd.err = ''; } } });
 
+/* ---- accounts: quick add, gaps check, expenses sheet upload, notices to the office */
+const itemLabels = d => ((d && d.items) || []).filter(i => H.toNum(i.amount)).map(i => String(i.label).trim()).filter(Boolean);
+// What looks missing on a unit that goes to an owner: nothing at all, or a line it had last month.
+// Anything left off an owner's unit is paid by the company, so these are flagged.
+function accGaps(u) {
+  if (!toOwner(u)) return null;
+  const now = itemLabels(acc.docs[u.acc]), was = itemLabels((acc.prevDocs || {})[u.acc]);
+  const have = new Set(now.map(H.norm)), miss = [...new Set(was.filter(l => !have.has(H.norm(l))))];
+  if (!now.length) return { none: true, miss };
+  return miss.length ? { none: false, miss } : null;
+}
+const gapText = g => g.none ? (g.miss.length ? `No expenses yet · last month had ${g.miss.join(', ')}` : 'No expenses yet') : `Missing vs last month: ${g.miss.join(', ')}`;
+async function accLoadPrev() {
+  const p = addMonths(acc.id, -1); acc.prevDocs = {};
+  if (!acc.months.some(m => m.id === p)) return;
+  try { acc.prevDocs = Object.fromEntries((await state.store.getExpUnits(p)).map(d => [d.acc, d])); } catch (e) { acc.prevDocs = {}; }
+}
+const qaUnitText = u => `${u.building} ${u.unit || ''} · ${u.owner || 'no owner'}`.replace(/\s+·/, ' ·');
+function qaFind(v, units) {
+  const exact = units.find(u => qaUnitText(u) === v); if (exact) return exact;
+  const q = H.norm(v); if (!q) return null;
+  const hits = units.filter(u => H.norm(u.building + ' ' + u.unit + ' ' + u.owner).includes(q) || H.norm(u.building + u.unit) === q.replace(/\s/g, ''));
+  return hits.length === 1 ? hits[0] : null;
+}
+function quickAddHtml(units) {
+  const f = acc.qa || (acc.qa = { unit: '', label: '', amt: '' });
+  const labels = [...new Set(H.STD.map(x => x[1]).concat(...Object.values(acc.prevDocs || {}).map(itemLabels), ...Object.values(acc.docs || {}).map(itemLabels)))].sort();
+  return `<div class="qa panel"><b>Quick add</b>
+    <input class="ed" id="qa-unit" list="qa-units" placeholder="Unit or owner, e.g. WEX 819" value="${esc(f.unit)}" autocomplete="off" aria-label="Unit">
+    <datalist id="qa-units">${units.map(u => `<option value="${esc(qaUnitText(u))}">`).join('')}</datalist>
+    <input class="ed" id="qa-label" list="qa-labels" placeholder="Expense, e.g. Electricity" value="${esc(f.label)}" autocomplete="off" aria-label="Expense">
+    <datalist id="qa-labels">${labels.map(l => `<option value="${esc(l)}">`).join('')}</datalist>
+    <span class="qa-amt">R <input class="ed money" id="qa-amt" placeholder="0.00" value="${esc(f.amt)}" inputmode="decimal" aria-label="Amount"></span>
+    <button class="btn primary" data-acc-act="qa-add">Add</button>
+    ${f.err ? `<span class="warn-t">${esc(f.err)}</span>` : '<span class="saved">Press Enter to add. The unit stays picked for the next one.</span>'}</div>`;
+}
+function qaAdd(units) {
+  const f = acc.qa; if (!f) return;
+  const u = qaFind(f.unit, units), amt = H.toNum(f.amt), label = String(f.label || '').trim();
+  f.err = !u ? (f.unit ? 'Pick one unit from the list' : 'Type a unit first') : !label ? 'Type what the expense is' : !amt ? 'Type the amount' : '';
+  if (f.err) { accRender(); return $(!u ? '#qa-unit' : !label ? '#qa-label' : '#qa-amt').focus(); }
+  const d = accDoc(u.acc); d.items.push({ label, amount: amt }); accSave(u.acc);
+  f.unit = qaUnitText(u); f.label = ''; f.amt = '';
+  acc.b = u.building; acc.u = u.acc; acc.q = '';
+  accRender(); const l = $('#qa-label'); if (l) l.focus();
+  toast(`${label} ${H.money(amt)} added to ${u.building} ${accUnitName(u)}`);
+}
+/* the expenses sheet, same file as the office uploads, put onto this or next month */
+function accUpMonths() {
+  const open = acc.months.filter(m => !m.closed).map(m => m.id), next = acc.months.length ? addMonths(acc.months[0].id, 1) : ownMonth();
+  return [...new Set(open.concat(next))].sort();
+}
+function accUpUnits(id) {
+  const m = acc.months.find(x => x.id === id) || acc.months[0];
+  return (m && m.units) || [];
+}
+async function accReadSheet(file) {
+  acc.up = { busy: true, file: file.name }; accRender();
+  try {
+    const rows = await H.readExpenses(file);
+    if (!rows.length) throw new Error('No units were found in it.');
+    const ms = accUpMonths();
+    acc.up = { file: file.name, rows, month: ms.includes(acc.id) ? acc.id : ms[ms.length - 1] };
+    await accUpDocs();
+  } catch (e) { acc.up = null; toast(file.name + ': ' + (e.message || 'could not be read')); }
+  accRender();
+}
+async function accUpDocs() {
+  const up = acc.up; if (!up) return;
+  if (up.month === acc.id) { up.docs = acc.docs; return; }
+  try { up.docs = Object.fromEntries((await state.store.getExpUnits(up.month)).map(d => [d.acc, d])); } catch (e) { up.docs = {}; }
+}
+function accUpPlan() {
+  const up = acc.up, units = accUpUnits(up.month), byA = new Map(units.map(u => [u.acc, u]));
+  const ok = [], notOn = [], unknown = [];
+  for (const r of up.rows) {
+    if (!r.items.length && !r.total) continue;
+    if (!r.acc) { unknown.push(r); continue; }
+    const u = byA.get(r.acc); if (!u) { notOn.push(r); continue; }
+    const had = itemLabels((up.docs || {})[u.acc]).length ? ((up.docs || {})[u.acc].items || []).reduce((t, i) => t + H.toNum(i.amount), 0) : 0;
+    ok.push({ r, u, total: r.items.reduce((t, i) => t + H.toNum(i.amount), 0), had });
+  }
+  return { ok, notOn, unknown, total: ok.reduce((t, x) => t + x.total, 0) };
+}
+function accUploadPanel() {
+  const up = acc.up; if (!up) return '';
+  if (up.busy) return `<div class="panel" style="margin:0 0 14px"><div class="panel-b">Reading ${esc(up.file)}…</div></div>`;
+  const p = accUpPlan(), ms = accUpMonths(), started = acc.months.some(m => m.id === up.month), repl = p.ok.filter(x => x.had).length;
+  return `<div class="panel" style="margin:0 0 14px"><div class="panel-h"><h2>Expenses sheet · ${esc(up.file)}</h2><button class="btn link" data-acc-act="up-no">Close</button></div><div class="panel-b">
+    <div class="fld"><label for="up-month">Put these on</label><select class="ed wide" id="up-month">${ms.map(m => `<option value="${m}" ${m === up.month ? 'selected' : ''}>${esc(H.monthLabel(m))}${acc.months.some(x => x.id === m) ? '' : ' (not started yet)'}</option>`).join('')}</select>
+      ${started ? '' : `<span class="help">The office hasn't started ${esc(H.monthLabel(up.month))} yet. Your expenses wait there and go onto the statements when they do.</span>`}</div>
+    <p style="margin:0"><b>${p.ok.length} units</b> matched, total <b class="num">${H.money(p.total)}</b>.${repl ? ` ${repl} of them already have expenses typed in. The sheet replaces those.` : ''}</p>
+    ${p.unknown.length ? `<div class="note">Not matched to a unit, so left out (${p.unknown.length}): ${esc(p.unknown.map(r => r.label).join(', '))}. Type these in by hand if they belong to an owner.</div>` : ''}
+    ${p.notOn.length ? `<div class="note">On the sheet but not on ${esc(H.monthLabel(up.month))}'s statements (${p.notOn.length}): ${esc(p.notOn.map(r => r.label).join(', '))}.</div>` : ''}
+    <details><summary>See every unit (${p.ok.length})</summary><div class="table-wrap"><table class="t"><thead><tr><th>Unit</th><th>Owner</th><th>Expenses</th><th class="r">Total</th></tr></thead><tbody>
+      ${p.ok.map(x => `<tr><td>${esc(x.u.building)} ${esc(accUnitName(x.u))}</td><td>${esc(x.u.owner || '')}</td><td class="saved">${esc(x.r.items.map(i => i.label + ' ' + H.money(i.amount)).join(', '))}${x.had ? ` <span class="chip warn">replaces ${H.money(x.had)}</span>` : ''}</td><td class="r num">${H.money(x.total)}</td></tr>`).join('')}
+    </tbody></table></div></details>
+    <div class="modal-act"><button class="btn" data-acc-act="up-no">Cancel</button><button class="btn primary" data-acc-act="up-yes" ${p.ok.length ? '' : 'disabled'}>Put expenses on ${p.ok.length} units</button></div></div></div>`;
+}
+async function accUpSave() {
+  const up = acc.up; if (!up || up.saving) return;
+  const p = accUpPlan(), id = up.month, now = new Date().toISOString(), me = whoAmI();
+  if (state.preview) { acc.up = null; accRender(); return toast(PREVIEW_MSG); }
+  up.saving = true;
+  try {
+    if (!acc.months.some(m => m.id === id)) { // a month the office hasn't started: same units as the latest month
+      const meta = { id, label: H.monthLabel(id), closed: false, units: accUpUnits(id).map(u => Object.assign({}, u)), by: 'accounts' };
+      await state.store.saveExpMonth(meta); acc.months = [meta].concat(acc.months).sort((a, b) => b.id.localeCompare(a.id));
+    }
+    const docs = p.ok.map(x => Object.assign({}, x.u, (up.docs || {})[x.u.acc] || {}, { items: x.r.items.map(i => ({ label: i.label, amount: H.toNum(i.amount) })), sheet: up.file, at: now, by: 'accounts', byEmail: me }));
+    for (let i = 0; i < docs.length; i += 6) await Promise.all(docs.slice(i, i + 6).map(d => state.store.saveExpUnit(id, d)));
+    try { await accNotify('expenses-upload', { month: id, file: up.file, units: docs.length, total: H.round2(p.total), left: p.unknown.length + p.notOn.length }); } catch (e) { /* saved; the office just isn't told */ }
+  } catch (e) { up.saving = false; return toast('Could not save. Check your connection and try again.'); }
+  acc.up = null; acc.onlyGaps = false;
+  await accOpen(id);
+  toast(`Expenses put on ${p.ok.length} units for ${H.monthLabel(id)}. The office has been told. Check them below.`);
+}
+// a note for the office's screen (Layla uploaded a sheet, or says the month's expenses are done)
+async function accNotify(kind, extra) {
+  if (state.preview || !FB.db || !FB.db.fs || !FB.user) return;
+  const at = new Date().toISOString();
+  await FB.db.fs.collection('notices').doc(at.replace(/[:.]/g, '-') + '_' + kind).set(Object.assign({ kind, at, byEmail: lc(FB.user.email), name: memberName(acc.member || { email: FB.user.email }), seen: false }, extra));
+}
+async function accDone(force) {
+  const units = ((acc.meta && acc.meta.units) || []).map(u => Object.assign({}, u, { deal: accDealOf(u) })), gaps = units.filter(accGaps).length;
+  if (gaps && !force) { acc.doneAsk = true; return accRender(); }
+  acc.doneAsk = false;
+  if (state.preview) { accRender(); return toast(PREVIEW_MSG); }
+  try { await accNotify('expenses-done', { month: acc.id, gaps, units: units.filter(toOwner).length }); } catch (e) { return toast('Could not send. Check your connection.'); }
+  accRender(); toast(`The office now sees that ${H.monthLabel(acc.id)} expenses are done`);
+}
+/* office: what accounts has told us */
+async function loadNotices() {
+  if (!FB.db || !FB.db.fs) { state.notices = []; return; }
+  try { const q = await FB.db.fs.collection('notices').where('seen', '==', false).get(); state.notices = q.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => String(b.at).localeCompare(String(a.at))); }
+  catch (e) { state.notices = state.notices || []; }
+}
+function noticesHtml() {
+  const list = state.notices || []; if (!list.length) return '';
+  const when = iso => new Date(iso).toLocaleString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return `<div class="notice-wrap">${list.slice(0, 6).map(n => `<div class="notice-bar"><span>${n.kind === 'expenses-upload'
+      ? `<b>${esc(n.name)} uploaded the expenses sheet for ${esc(H.monthLabel(n.month))}</b> (${esc(n.file)}): ${n.units} units, <span class="num">${H.money(n.total)}</span>${n.left ? `. ${n.left} ${n.left === 1 ? 'row was' : 'rows were'} not matched, so she types those in by hand` : ''}.`
+      : `<b>${esc(n.name)} says ${esc(H.monthLabel(n.month))} expenses are done.</b>${n.gaps ? ` ${n.gaps} of ${n.units} owner units still looked incomplete.` : ' Every owner unit had expenses.'}`} <span class="saved">${esc(when(n.at))}</span></span>
+    <span class="pv-act">${state.months.some(m => m.id === n.month) && n.month !== state.monthId ? `<button class="btn" data-act="notice-open" data-id="${esc(n.id)}">Open ${esc(H.monthLabel(n.month))}</button>` : ''}<button class="btn" data-act="notice-seen" data-id="${esc(n.id)}">Got it</button></span></div>`).join('')}${list.length > 6 ? `<div class="saved">${list.length - 6} more</div>` : ''}</div>`;
+}
+async function noticeAction(act, t) {
+  const n = (state.notices || []).find(x => x.id === t.dataset.id); if (!n) return;
+  if (act === 'notice-open') { await openMonth(n.month); state.tab = 'review'; return render(); }
+  try { await FB.db.fs.collection('notices').doc(n.id).update({ seen: true, seenAt: new Date().toISOString(), seenBy: FB.user ? FB.user.email : '' }); } catch (e) { return toast('Could not save. Publish the new database rules first.'); }
+  state.notices = state.notices.filter(x => x !== n); render();
+}
+
 /* ---- the accounts screen */
 const acc = { osort: pref('osort') || 'az', months: [], id: null, meta: null, docs: {}, b: null, u: null, level: 'building', q: '', view: 'exp', finals: [], contacts: [], oq: '', onlyMissing: false };
 async function startAccounts(opts) {
@@ -2726,6 +2878,7 @@ async function accOpen(id) {
   acc.id = id; acc.meta = acc.months.find(m => m.id === id); acc.b = null; acc.u = null; acc.level = 'building';
   $('#app').innerHTML = '<div class="loading">Loading…</div>';
   try { acc.docs = Object.fromEntries((await state.store.getExpUnits(id)).map(d => [d.acc, d])); } catch (e) { acc.docs = {}; }
+  await accLoadPrev();
   await accLoadFinals();
   state.sel = new Set();
   await Promise.all([accLoadContacts(), loadOutbox(), (async () => { try { state.mail = await state.store.getMail(); } catch (e) { /* defaults */ } })()]);
@@ -2761,7 +2914,8 @@ const toOwner = u => !u.deal || u.deal === 'Management';
 const hasExp = u => { const x = acc.docs[u.acc]; return !!(x && x.items.some(i => H.toNum(i.amount))); };
 function accItem(u, q) {
   const x = acc.docs[u.acc]; const t = x ? x.items.reduce((s, i) => s + H.toNum(i.amount), 0) : 0, own = toOwner(u);
-  const mark = own ? (t ? `<span class="chip good">To owner</span>` : `<span class="chip warn">To owner · expenses needed</span>`) : `<span class="chip">Internal · ${esc(u.deal)}</span>`;
+  const g = own ? accGaps(u) : null;
+  const mark = own ? (g ? `<span class="chip warn" title="${esc(gapText(g))}">${esc(gapText(g).length > 44 ? gapText(g).slice(0, 42) + '…' : gapText(g))}</span>` : `<span class="chip good">To owner</span>`) : `<span class="chip">Internal · ${esc(u.deal)}</span>`;
   return `<li><button class="item${own ? '' : ' internal'}" data-au="${esc(u.acc)}" aria-current="${u.acc === acc.u}"><span class="name">${esc(accUnitName(u))}${q ? ' · ' + esc(u.building) : ''}</span><span class="cnt num">${t ? H.money(t) : ''}</span><span class="unit">${esc(u.owner || 'Owner not on file')}</span><span class="sub">${mark}</span></button></li>`;
 }
 function accUnitName(u) { return u.unit ? (/^\d/.test(u.unit) ? 'Unit ' + u.unit : u.unit) : 'All units'; }
@@ -2773,7 +2927,8 @@ function accRenderNow() {
   const blds = [...new Set(units.map(u => u.building))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
   if (!acc.b && blds.length && window.innerWidth > 980) acc.b = blds[0];
   const q = H.norm(acc.q);
-  const inB = units.filter(u => q ? H.norm(u.building + ' ' + u.unit + ' ' + u.owner).includes(q) : u.building === acc.b);
+  const gapU = units.filter(accGaps), ownN = units.filter(toOwner).length;
+  const inB = units.filter(u => (q ? H.norm(u.building + ' ' + u.unit + ' ' + u.owner).includes(q) : u.building === acc.b) && (!acc.onlyGaps || accGaps(u)));
   if (!acc.u && inB.length && window.innerWidth > 980) acc.u = inB[0].acc;
   const cur = acc.u && units.find(u => u.acc === acc.u);
   const d = cur ? (acc.docs[cur.acc] || { items: [] }) : null;
@@ -2788,13 +2943,18 @@ function accRenderNow() {
   <nav class="tabs" role="tablist">${accTabs().map(([k, l]) => [k, l, k === 'final' ? (acc.finals ? acc.finals.length : null) : null]).map(([k, l, n]) => `<button class="tab" role="tab" data-acc-tab="${k}" aria-selected="${acc.view === k}">${l}${n != null && acc.id ? `<span class="count">${n}</span>` : ''}</button>`).join('')}</nav></header>${previewBar()}
   <main><div class="wrap">
     ${acc.view === 'none' ? `<div class="col"><div class="empty">Nothing is switched on for this login yet. Ask the office to give you access on their Team screen.</div></div>` : acc.view === 'owners' ? accOwnersView() : acc.view === 'final' ? accFinalView() : `
-    <div class="stage-head"><div><h1>Expenses${acc.id ? ' · ' + esc(H.monthLabel(acc.id)) : ''}</h1><p class="lead" style="margin:0">Pick a building and unit, then type the expenses for the month. Changes save as you type.</p></div></div>
+    <div class="stage-head"><div><h1>Expenses${acc.id ? ' · ' + esc(H.monthLabel(acc.id)) : ''}</h1><p class="lead" style="margin:0">Pick a building and unit, then type the expenses for the month, or upload the expenses sheet. Changes save as you type.</p></div>
+      ${accCan('expenses') ? `<div class="sum"><label class="btn">Upload expenses sheet<input type="file" id="acc-file" accept=".xlsx,.xls,.csv,.pdf" hidden></label>${units.length ? `<button class="btn primary" data-acc-act="exp-done">${esc(H.monthLabel(acc.id))} expenses done</button>` : ''}</div>` : ''}</div>
+    ${acc.doneAsk ? `<div class="note" style="margin:0 0 12px"><b>${gapU.length} owner ${gapU.length === 1 ? 'unit still looks' : 'units still look'} incomplete.</b> Tell the office the expenses are done anyway? <button class="btn" data-acc-act="exp-done-no">Not yet</button> <button class="btn primary" data-acc-act="exp-done-yes">Yes, send</button></div>` : ''}
+    ${accUploadPanel()}
+    ${units.length && accCan('expenses') ? quickAddHtml(units) : ''}
+    ${units.length && (gapU.length || acc.onlyGaps) ? `<div class="note" style="margin:0 0 12px"><b>${gapU.length} of ${ownN} owner units look incomplete</b>: no expenses yet, or a line they had last month is missing. Any expense left off an owner's unit is paid by the company. <label class="tick"><input type="checkbox" id="acc-gaps" ${acc.onlyGaps ? 'checked' : ''}> Show only these</label></div>` : ''}
     ${!units.length ? `<div class="col"><div class="empty">No month is open for expenses yet. Ask the office to upload this month's files.</div></div>` : `
     <div class="browser" data-level="${acc.level}">
-      <section class="col c-building"><div class="col-title">Building</div><ul class="list">${blds.map(b => { const n = units.filter(u => u.building === b).length; return `<li><button class="item" data-ab="${esc(b)}" aria-current="${!q && b === acc.b}"><span class="name">${esc(b)}</span><span class="cnt">${n}</span>${(m => m ? `<span class="sub"><span class="dot"></span><span>${m} need expenses</span></span>` : '')(units.filter(u => u.building === b && toOwner(u) && !hasExp(u)).length)}</button></li>`; }).join('')}</ul></section>
+      <section class="col c-building"><div class="col-title">Building</div><ul class="list">${blds.map(b => { const n = units.filter(u => u.building === b).length; return `<li><button class="item" data-ab="${esc(b)}" aria-current="${!q && b === acc.b}"><span class="name">${esc(b)}</span><span class="cnt">${n}</span>${(m => m ? `<span class="sub"><span class="dot"></span><span>${m} look incomplete</span></span>` : '')(units.filter(u => u.building === b && accGaps(u)).length)}</button></li>`; }).join('')}</ul></section>
       <section class="col c-owner"><div class="col-title"><button class="btn link back" data-aback="building">‹ Buildings</button><span>${q ? 'Matches' : 'Unit'}</span><span>${inB.length}</span></div>
         <ul class="list">${(() => { const own = inB.filter(toOwner), int = inB.filter(u => !toOwner(u));
-          return (own.length ? `<li class="acc-grp">Goes to owners · ${own.filter(u => !hasExp(u)).length} of ${own.length} need expenses</li>${own.map(u => accItem(u, q)).join('')}` : '')
+          return (own.length ? `<li class="acc-grp">Goes to owners · ${own.filter(accGaps).length} of ${own.length} look incomplete</li>${own.map(u => accItem(u, q)).join('')}` : '')
             + (int.length ? `<li class="acc-grp muted">Internal tracking only · fixed and company units</li>${int.map(u => accItem(u, q)).join('')}` : ''); })()}</ul></section>
       <section class="col c-st">${cur ? `
         <div class="st-actions"><button class="btn link back" data-aback="owner">‹ Units</button><div class="who"><b>${esc(cur.building)} · ${esc(accUnitName(cur))}</b><span>${esc(cur.owner || 'Owner not on file')}</span></div><span id="acc-saved" class="saved"></span></div>
@@ -2805,6 +2965,7 @@ function accRenderNow() {
           ${d.co && toOwner(cur) && accCan('changeovers') ? `<div class="subh">Changeovers for ${esc(H.monthLabel(acc.id))}</div>
           <div class="acc-co"><label for="acc-arr">Number of changeovers (arrivals)${d.coUnits > 1 ? ` for all ${d.coUnits} units` : ''}</label> <input id="acc-arr" class="ed small" data-ae-arr="1" value="${esc(H.toNum(d.arrivals) || '')}" inputmode="numeric" aria-label="Number of changeovers"></div>` : ''}
           <div class="note ${toOwner(cur) ? '' : 'info'}" style="margin:0 0 12px">${toOwner(cur) ? '<b>Goes to the owner.</b> These expenses come off the owner\'s payout, so they are needed before the statement goes out.' : (cur.deal === 'Fixed management' ? `<b>Internal only (Fixed management).</b> The owner gets a fixed amount, so these expenses never come off their payout. They are kept for the company's own tracking.` : `<b>Internal only (${esc(cur.deal)}).</b> No owner statement goes out for this unit. Expenses here are kept for the company's own tracking.`)}</div>
+          ${(g => g && g.miss.length ? `<div class="note" style="margin:0 0 12px">Last month this unit also had <b>${esc(g.miss.join(', '))}</b>.${accCan('expenses') ? ` <button class="btn link" data-acc-act="add-miss">Add ${g.miss.length === 1 ? 'that line' : 'those lines'}</button>` : ''}</div>` : '')(accGaps(cur))}
           <div class="subh">Expenses for ${esc(H.monthLabel(acc.id))}</div>
           ${accCan('expenses') ? `<table class="t acc-exp"><tbody>${d.items.map((i, k) => `<tr><td><input class="ed" data-ae="${k}.label" value="${esc(i.label)}" placeholder="e.g. Electricity" aria-label="Expense name"></td><td class="r" style="white-space:nowrap">R <input class="ed money" data-ae="${k}.amount" value="${esc(H.toNum(i.amount) || '')}" inputmode="decimal" aria-label="Amount"> <button class="x" data-acc-act="del" data-i="${k}" aria-label="Remove">×</button></td></tr>`).join('')}
             <tr><td><button class="btn link" data-acc-act="add">+ Add expense</button></td><td class="r"><b>Total <span class="num" id="acc-total">${H.money(total)}</span></b></td></tr></tbody></table>`
@@ -2832,6 +2993,13 @@ function accEvents() {
     const a = t.dataset.accAct;
     if (a === 'osort') { acc.osort = t.dataset.k; pref('osort', t.dataset.k); return accRender(); }
     if (['onb', 'onb-no', 'onb-yes', 'onb-undo', 'off', 'off-no', 'off-yes', 'off-undo', 'inv', 'inv-no', 'inv-yes'].includes(a)) return accOwnerAct(a, t);
+    if (a === 'qa-add') return qaAdd(((acc.meta && acc.meta.units) || []));
+    if (a === 'up-no') { acc.up = null; return accRender(); }
+    if (a === 'up-yes') return accUpSave();
+    if (a === 'exp-done') return accDone(false);
+    if (a === 'exp-done-yes') return accDone(true);
+    if (a === 'exp-done-no') { acc.doneAsk = false; return accRender(); }
+    if (a === 'add-miss') { const u = ((acc.meta && acc.meta.units) || []).find(x => x.acc === acc.u); const g = u && accGaps(u); if (!g) return; const d = accDoc(acc.u); for (const l of g.miss) d.items.push({ label: l, amount: 0 }); accRender(); const ins = document.querySelectorAll('[data-ae$=".amount"]'); if (ins.length) ins[ins.length - g.miss.length].focus(); return; }
     if (a === 'add') { accDoc(acc.u).items.push({ label: '', amount: 0 }); accRender(); const ins = document.querySelectorAll('[data-ae$=".label"]'); if (ins.length) ins[ins.length - 1].focus(); return; }
     if (a === 'del') { accDoc(acc.u).items.splice(+t.dataset.i, 1); accSave(acc.u); return accRender(); }
     if (a === 'signout') return signOut();
@@ -2846,6 +3014,7 @@ function accEvents() {
   });
   document.addEventListener('input', e => {
     if (state.role !== 'accounts') return;
+    if (['qa-unit', 'qa-label', 'qa-amt'].includes(e.target.id)) { acc.qa = acc.qa || {}; acc.qa[e.target.id.slice(3)] = e.target.value; if (acc.qa.err) { acc.qa.err = ''; } return; }
     if (e.target.id === 'acc-oq') { acc.oq = e.target.value; const pos = e.target.selectionStart; accRender(); const q = $('#acc-oq'); q.focus(); q.setSelectionRange(pos, pos); return; }
     if (e.target.dataset.at && e.target.dataset.atk !== 'deal') { accTermEdit(e.target); return; }
     if (e.target.dataset.inv && acc.inv) { const [b, k] = e.target.dataset.inv.includes('|') ? e.target.dataset.inv.split('|') : [null, e.target.dataset.inv]; if (b) acc.inv.by[b][k] = e.target.value; else acc.inv[k] = e.target.value; return; }
@@ -2868,6 +3037,10 @@ function accEvents() {
   document.addEventListener('change', e => {
     if (state.role !== 'accounts') return;
     if (e.target.id === 'acc-month') return accOpen(e.target.value);
+    if (e.target.id === 'acc-gaps') { acc.onlyGaps = e.target.checked; acc.u = null; return accRender(); }
+    if (e.target.id === 'acc-file' && e.target.files.length) return accReadSheet(e.target.files[0]);
+    if (e.target.id === 'up-month' && acc.up) { acc.up.month = e.target.value; return accUpDocs().then(accRender); }
+    if (e.target.id === 'qa-unit' && acc.qa) { const u = qaFind(e.target.value, (acc.meta && acc.meta.units) || []); if (u) { acc.b = u.building; acc.u = u.acc; acc.qa.unit = qaUnitText(u); accRender(); const l = $('#qa-label'); if (l) l.focus(); } return; }
     if (e.target.id === 'acc-om') { acc.onlyMissing = e.target.checked; return accRender(); }
     if (e.target.dataset.at && e.target.dataset.atk === 'deal') return accTermEdit(e.target);
     if (e.target.dataset.onb && acc.onb && e.target.tagName === 'SELECT') { acc.onb[e.target.dataset.onb] = e.target.value; if (e.target.dataset.onb === 'building') acc.onb.units = []; return accRender(); }
@@ -2915,6 +3088,7 @@ function applyField(s, f, raw) {
 }
 
 /* ------------------------------------------------------------------ events */
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && ['qa-label', 'qa-amt', 'qa-unit'].includes(e.target.id) && state.role === 'accounts') { e.preventDefault(); if (e.target.id === 'qa-unit') { const l = $('#qa-label'); if (l) l.focus(); return; } qaAdd((acc.meta && acc.meta.units) || []); } });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.em) { e.preventDefault(); const b = $('[data-act="mail-ed-yes"]'); if (b) b.click(); } });
 document.addEventListener('input', e => {
   const d = e.target.dataset || {};
@@ -3001,6 +3175,7 @@ document.addEventListener('click', async e => {
   if (act.startsWith('mail-')) return mailAction(act, t);
   if (act.startsWith('b24-')) return b24Action(act, t);
   if (act.startsWith('team-')) return teamAction(act, t);
+  if (act.startsWith('notice-')) return noticeAction(act, t);
   const s = state.acc ? state.statements.get(state.acc) : null;
   const stage = STAGE_BY_TAB[state.tab];
   switch (act) {
@@ -3130,6 +3305,7 @@ window.addEventListener('focus', async () => {
   if (state.role !== 'accounts' || !acc.id || !state.store) return;
   try { const ms = await state.store.listExpMonths(); const m = ms.find(x => x.id === acc.id); const before = JSON.stringify(acc.finals); if (m && JSON.stringify(m.units) !== JSON.stringify(acc.meta && acc.meta.units)) { acc.months = ms.sort((a, b) => b.id.localeCompare(a.id)); acc.meta = m; } await accLoadFinals(); if (acc.meta === m || JSON.stringify(acc.finals) !== before) accRender(); } catch (e) { /* next focus */ }
 });
+window.addEventListener('focus', () => { if (state.role !== 'accounts' && FB.on && state.store) { const was = (state.notices || []).length; loadNotices().then(() => { if ((state.notices || []).length !== was) render(); }); } });
 window.addEventListener('focus', () => { if (state.role !== 'accounts' && state.monthId && state.store) Promise.all([syncExpIn(state.monthId), syncContacts()]).then(([n, c]) => { if (n || c) render(); }); });
 let wasNarrow = window.innerWidth <= 980;
 window.addEventListener('resize', () => { const n = window.innerWidth <= 980; if (n !== wasNarrow) { wasNarrow = n; if (state.role === 'accounts') accRender(); else if (state.tab !== 'upload') render(); } });
