@@ -116,6 +116,44 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
   .hello { margin-top: 26px; }
 }
 @media (max-width: 360px) { .grid { grid-template-columns: 1fr; } }
+/* Team access (owners only) */
+.who .btn.team { background: var(--ink); color: #fff; border-color: var(--ink); }
+.who .btn.team:hover { background: #2c2a33; }
+#team { margin-top: 8px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 20px; box-shadow: var(--shadow); margin: 0 0 16px; }
+.panel h3 { margin: 0 0 4px; font-size: 17px; }
+.panel .sub { margin: 0 0 16px; font-size: 14px; }
+.form { display: grid; gap: 12px; }
+.row2 { display: flex; gap: 10px; flex-wrap: wrap; }
+.row2 > * { flex: 1 1 200px; }
+.row2 > .seg { flex: 0 0 auto; align-self: center; }
+.in { width: 100%; background: var(--panel2); border: 1px solid var(--line); color: var(--ink); border-radius: 12px; font: inherit; padding: 10px 12px; }
+.in:focus { outline: none; border-color: var(--orchid); box-shadow: 0 0 0 4px var(--orchid-soft); background: #fff; }
+.seg { display: inline-flex; background: var(--panel2); border-radius: 999px; padding: 3px; gap: 2px; }
+.seg label { padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--muted); }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label:has(input:checked) { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.ticks { display: flex; flex-wrap: wrap; gap: 6px; }
+.tick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; user-select: none; color: var(--muted); }
+.tick input { position: absolute; opacity: 0; pointer-events: none; }
+.tick:has(input:checked) { background: var(--ink); border-color: var(--ink); color: #fff; }
+.tick:has(input:focus-visible) { outline: 3px solid var(--orchid); outline-offset: 2px; }
+.person { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.person:first-child { border-top: 0; padding-top: 0; }
+.person .nm { font-weight: 700; }
+.person .how { font-size: 13px; color: var(--muted); }
+.person .acts { display: flex; gap: 6px; align-items: flex-start; flex-wrap: wrap; justify-content: flex-end; }
+.person .ticks { grid-column: 1 / -1; }
+.person.off .nm, .person.off .ticks { opacity: .45; }
+.sm { background: var(--panel); border: 1px solid var(--line); color: var(--ink); padding: 6px 12px; font-size: 13px; }
+.sm:hover { background: var(--panel2); }
+.sm.danger { color: var(--err); }
+.empty { color: var(--muted); font-size: 14px; }
+.codebox { position: fixed; inset: 0; background: rgba(22,21,26,.45); display: grid; place-items: center; padding: 16px; z-index: 9; }
+.codebox .card h2 { margin: 0 0 6px; font-size: 20px; }
+.codebox .code { font: 700 28px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 2px; background: var(--panel2); border-radius: 14px; padding: 16px 8px; margin: 16px 0; user-select: all; }
+.codebox .row2 { justify-content: center; }
+@media (max-width: 560px) { .person { grid-template-columns: 1fr; } .person .acts { justify-content: flex-start; } }
 </style>
 </head>
 <body>
@@ -131,12 +169,13 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
 <div id="home" class="hidden">
   <div class="bar"><header class="top">
     <div class="brand"><img src="%MARK%" alt=""><div class="word">City Club <b>Ops</b></div></div>
-    <div class="who"><div class="who-text"><b id="who-first"></b><span id="who-name"></span></div><div class="avatar" id="avatar" aria-hidden="true"></div><button class="btn" id="signout" type="button">Sign out</button></div>
+    <div class="who"><div class="who-text"><b id="who-first"></b><span id="who-name"></span></div><div class="avatar" id="avatar" aria-hidden="true"></div><button class="btn team hidden" id="teambtn" type="button" aria-expanded="false">Team</button><button class="btn" id="signout" type="button">Sign out</button></div>
   </header></div>
   <div class="wrap">
   <h2 class="hello" id="hello">Welcome back</h2>
-  <p class="sub">Pick a business to open it. Each one has its own sign-in.</p>
+  <p class="sub" id="homesub">Pick a business to open it. Each one has its own sign-in.</p>
   <nav class="grid" id="grid" aria-label="City Club businesses"></nav>
+  <section id="team" class="hidden" aria-labelledby="team-title"></section>
   <p class="foot">cityclubops.co.za</p>
   </div>
 </div>
@@ -144,6 +183,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@12.19.0/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@12.19.0/firebase-auth-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@12.19.0/firebase-firestore-compat.js"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s);
@@ -153,11 +193,24 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* fine */ } }
   };
   const LAST_APP = 'cco-last-app';
-  const ALLOWED = (window.ALLOWED_EMAILS || []).map(e => e.toLowerCase());
+  const low = e => String(e || '').toLowerCase();
+  const OWNERS = (window.OWNER_EMAILS || []).map(low);
+  const PIN_EMAILS = (window.PIN_EMAILS || window.ALLOWED_EMAILS || []).map(low);
+  const DEFAULTS = {};
+  Object.entries(window.DEFAULT_ACCESS || {}).forEach(([k, v]) => { DEFAULTS[low(k)] = v; });
   const APPS = window.CITY_CLUB_APPS || [];
+  // Team codes look like KQMT-4827-9315: four letters say who it is, eight digits are the secret.
+  // Each code is its own Firebase login (kqmt@team.cityclubops.co.za); the code is never stored anywhere.
+  const TEAM_DOMAIN = 'team.cityclubops.co.za';
+  const LETTERS = 'abcdefghjkmnpqrstuvwxyz';
+  const codeNorm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const isCode = n => /^[a-z]{4}[0-9]{8}$/.test(n);
+  const codeLogin = n => ({ email: `${n.slice(0, 4)}@${TEAM_DOMAIN}`, password: `cco-${n}` });
+  const codeShow = n => `${n.slice(0, 4)}-${n.slice(4, 8)}-${n.slice(8)}`.toUpperCase();
 
   firebase.initializeApp(window.FIREBASE_CONFIG);
   const auth = firebase.auth();
+  const db = firebase.firestore();
   // "Keep me signed in": remembered per device. On = stay signed in until Sign out; off = until the browser closes.
   const KEEP = 'cco-keep';
   const keepOn = () => store.get(KEEP) !== '0';
@@ -191,36 +244,47 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
       </button>
       <div id="err" class="err" role="alert">${esc(lockNote)}</div>
       <label class="keep"><input type="checkbox" id="keep" ${keepOn() ? 'checked' : ''}> Keep me signed in on this device</label>
-      <div class="or"><span>or use your PIN</span></div>
+      <div class="or"><span>or use your PIN or team code</span></div>
       <div class="pinrow">
-        <label for="pin" class="lab sr">PIN</label>
-        <input id="pin" class="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN" aria-label="PIN">
+        <label for="pin" class="lab sr">PIN or team code</label>
+        <input id="pin" class="pin" type="password" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PIN or code" aria-label="PIN or team code" style="letter-spacing:3px">
         <button class="btn primary" id="pingo" type="button">Go</button>
       </div>
-      <p class="fine">Same PIN as the owner statements site. Only approved City Club accounts can get in.</p>`;
+      <p class="fine">Team members: type the code you were given. Only people added by the owner can get in.</p>`;
     const pin = $('#pin'), pingo = $('#pingo');
     let busy = false;
     $('#keep').addEventListener('change', e => { store.set(KEEP, e.target.checked ? '1' : '0'); applyKeep(); });
     async function pinSignIn() {
       if (busy) return;
-      if (!/^\d{4,8}$/.test(pin.value)) { err.textContent = 'Type your 4 to 8 digit PIN.'; pin.focus(); return; }
+      const n = codeNorm(pin.value);
+      const code = isCode(n);
+      if (!code && !/^\d{4,8}$/.test(n)) { err.textContent = 'Type your PIN, or your team code (like ABCD-1234-5678).'; pin.focus(); return; }
       busy = true; pingo.disabled = true; err.textContent = '';
-      const last = store.get('cco-last-user');
-      const order = [...new Set([last, ...ALLOWED].filter(Boolean))];
       let c = '';
-      for (const who of order) {
-        try { await auth.signInWithEmailAndPassword(who, `cch-${pin.value}-statements`); store.set('cco-last-user', who); c = 'ok'; break; }
-        catch (x) { c = (x && x.code) || ''; if (/too-many|network/.test(c)) break; }
+      if (code) {
+        const l = codeLogin(n);
+        try { await auth.signInWithEmailAndPassword(l.email, l.password); c = 'ok'; }
+        catch (x) { c = (x && x.code) || ''; }
+      } else {
+        const last = low(store.get('cco-last-user'));
+        const order = [...new Set([PIN_EMAILS.includes(last) ? last : '', ...PIN_EMAILS].filter(Boolean))];
+        for (const who of order) {
+          try { await auth.signInWithEmailAndPassword(who, `cch-${n}-statements`); store.set('cco-last-user', who); c = 'ok'; break; }
+          catch (x) { c = (x && x.code) || ''; if (/too-many|network/.test(c)) break; }
+        }
       }
       if (c !== 'ok') {
-        err.textContent = /too-many|network/.test(c) ? authMsg(c) : 'That PIN is not right. Try again.';
+        err.textContent = /too-many|network/.test(c) ? authMsg(c) : code ? 'That code is not right. Check it and try again.' : 'That PIN is not right. Try again.';
         pin.value = ''; pin.classList.remove('shake'); void pin.offsetWidth; pin.classList.add('shake'); pin.focus();
       }
       busy = false; pingo.disabled = false;
     }
     pingo.onclick = pinSignIn;
     pin.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pinSignIn(); } });
-    pin.addEventListener('input', () => { if (pin.value.length === 4 && /^\d+$/.test(pin.value)) pinSignIn(); });
+    pin.addEventListener('input', () => {
+      const n = codeNorm(pin.value);
+      if ((n.length === 4 && /^\d+$/.test(n) && /^\d+$/.test(pin.value)) || isCode(n)) pinSignIn();
+    });
     const go = $('#go'), err = $('#err');
     go.focus();
     $('#lock-form').onsubmit = async e => {
@@ -238,16 +302,20 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     };
   }
 
-  function renderHome(user) {
-    const name = friendly(user);
-    $('#who-name').textContent = user.email || '';
-    $('#hello').textContent = `${greeting()}${name ? ', ' + name : ''}`;
+  function renderHome(user, acc) {
+    const name = acc.name ? acc.name.split(' ')[0] : friendly(user);
+    $('#who-name').textContent = acc.owner ? (user.email || '') : acc.code ? 'Team code' : (user.email || '');
+    homeHello = `${greeting()}${name ? ', ' + name : ''}`;
+    $('#hello').textContent = homeHello;
     const last = store.get(LAST_APP);
     $('#who-first').textContent = name;
     if (user.photoURL) $('#avatar').innerHTML = `<img src="${esc(user.photoURL)}" alt="" referrerpolicy="no-referrer" style="width:100%;height:100%;border-radius:50%;object-fit:cover">`;
     else $('#avatar').textContent = (name || '?').charAt(0);
     const iconFor = a => a.icon || (a.url ? new URL('/favicon.png', a.url).href : '');
-    $('#grid').innerHTML = APPS.map((a, i) => {
+    const mine = APPS.map((a, i) => [a, i]).filter(([a]) => acc.owner || (acc.apps || []).includes(a.id));
+    $('#homesub').textContent = mine.length ? 'Pick a business to open it. Each one has its own sign-in.' : 'No businesses have been opened for you yet. Ask the owner to tick them on the Team page.';
+    $('#teambtn').classList.toggle('hidden', !acc.owner);
+    $('#grid').innerHTML = mine.map(([a, i]) => {
       const ini = esc(a.tag || a.name.slice(0, 2));
       const ic = iconFor(a);
       const inner = `
@@ -279,14 +347,199 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
 
   $('#signout').onclick = () => auth.signOut();
 
-  auth.onAuthStateChanged(user => {
-    if (user && !ALLOWED.includes((user.email || '').toLowerCase())) {
-      lockNote = `${user.email || 'That account'} does not have access. Sign in with an approved City Club account.`;
+  // Who may see which tiles. Owners see everything. Everyone else needs an entry on the
+  // Team page (Firestore access/{email}); the rules only let a person read their own entry.
+  async function accessFor(user) {
+    const em = low(user.email);
+    if (!em) return null;
+    if (OWNERS.includes(em)) return { owner: true };
+    const code = em.endsWith('@' + TEAM_DOMAIN);
+    try {
+      const d = await db.collection('access').doc(em).get();
+      if (d.exists) {
+        const a = d.data() || {};
+        return a.active === false ? null : { apps: Array.isArray(a.apps) ? a.apps : [], name: a.name || '', code };
+      }
+    } catch (x) { /* rules not published yet, or offline: fall back to config */ }
+    return DEFAULTS[em] ? { apps: DEFAULTS[em], code } : null;
+  }
+
+  let seq = 0;
+  auth.onAuthStateChanged(async user => {
+    const my = ++seq;
+    closeTeam();
+    if (!user) { $('#grid').innerHTML = ''; lockView(); show('lock'); return; }
+    const acc = await accessFor(user);
+    if (my !== seq) return;
+    if (!acc) {
+      lockNote = /@team\./.test(user.email || '') ? 'That code is no longer active. Ask the owner for a new one.'
+        : `${user.email || 'That account'} does not have access. Ask the owner to add you on the Team page.`;
       auth.signOut(); return;
     }
-    if (user) { renderHome(user); show('home'); }
-    else { $('#grid').innerHTML = ''; lockView(); show('lock'); }
+    renderHome(user, acc); show('home');
   });
+
+  // ---------- Team page (owners only) ----------
+  let people = [], teamOpen = false, homeHello = '';
+  const appName = id => (APPS.find(a => a.id === id) || {}).name || id;
+  const rnd = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
+  function closeTeam() {
+    teamOpen = false;
+    $('#team').classList.add('hidden'); $('#team').innerHTML = '';
+    $('#grid').classList.remove('hidden'); $('#homesub').classList.remove('hidden');
+    $('#teambtn').textContent = 'Team'; $('#teambtn').setAttribute('aria-expanded', 'false');
+    if (homeHello) $('#hello').textContent = homeHello;
+  }
+  $('#teambtn').onclick = () => { if (teamOpen) closeTeam(); else openTeam(); };
+
+  async function openTeam() {
+    teamOpen = true;
+    $('#grid').classList.add('hidden'); $('#homesub').classList.add('hidden');
+    $('#teambtn').textContent = 'Businesses'; $('#teambtn').setAttribute('aria-expanded', 'true');
+    $('#hello').textContent = 'Team access';
+    $('#team').classList.remove('hidden');
+    $('#team').innerHTML = '<p class="empty">Loading…</p>';
+    await loadPeople();
+    if (teamOpen) drawTeam();
+  }
+  async function loadPeople() {
+    const byEmail = {};
+    try {
+      const snap = await db.collection('access').get();
+      snap.forEach(d => { byEmail[d.id] = { ...d.data(), email: d.id, saved: true }; });
+    } catch (x) { $('#team').innerHTML = `<p class="err">Could not load the team (${esc((x && x.code) || 'error')}). Check your connection and try again.</p>`; teamOpen = false; return; }
+    Object.entries(DEFAULTS).forEach(([em, apps]) => { if (!byEmail[em]) byEmail[em] = { email: em, name: em.split('@')[0], kind: 'google', apps, active: true, saved: false }; });
+    people = Object.values(byEmail).sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email)));
+  }
+  const ticks = on => APPS.map(a => `<label class="tick"><input type="checkbox" data-app="${esc(a.id)}" ${on.includes(a.id) ? 'checked' : ''}>${esc(a.name)}</label>`).join('');
+  function drawTeam() {
+    const list = people.length ? people.map((p, i) => `
+      <div class="person ${p.active === false ? 'off' : ''}" data-i="${i}">
+        <div><div class="nm">${esc(p.name || p.email)}</div>
+          <div class="how">${p.kind === 'code' ? 'Team code ' + esc(String(p.email).slice(0, 4).toUpperCase()) + '-••••-••••' : 'Google or PIN · ' + esc(p.email)}${p.active === false ? ' · paused' : ''}</div></div>
+        <div class="acts">
+          <button class="btn sm" type="button" data-act="pause">${p.active === false ? 'Turn on' : 'Pause'}</button>
+          ${p.kind === 'code' ? '<button class="btn sm" type="button" data-act="recode">New code</button>' : ''}
+          <button class="btn sm danger" type="button" data-act="remove">Remove</button>
+        </div>
+        <div class="ticks" role="group" aria-label="Businesses ${esc(p.name || p.email)} can see">${ticks(p.apps || [])}</div>
+      </div>`).join('') : '<p class="empty">Nobody added yet.</p>';
+    $('#team').innerHTML = `
+      <div class="panel">
+        <h3 id="team-title">Add a team member</h3>
+        <p class="sub">Give them a personal code, or let them use their Google account. Tick the businesses they should see.</p>
+        <form class="form" id="addform" novalidate>
+          <div class="row2">
+            <input class="in" id="add-name" placeholder="Name (e.g. Layla)" aria-label="Name" maxlength="60">
+            <div class="seg" role="radiogroup" aria-label="How they sign in">
+              <label><input type="radio" name="kind" value="code" checked>Team code</label>
+              <label><input type="radio" name="kind" value="google">Google email</label>
+            </div>
+          </div>
+          <input class="in hidden" id="add-email" type="email" placeholder="Their Google email" aria-label="Google email">
+          <div class="ticks" id="add-apps" role="group" aria-label="Businesses they can see">${ticks([])}</div>
+          <div><button class="btn primary" type="submit" id="add-go">Add person</button> <span class="err" id="add-err" role="alert"></span></div>
+        </form>
+      </div>
+      <div class="panel">
+        <h3>Team</h3>
+        <p class="sub">Changes save straight away. Owners (${esc(OWNERS.join(', '))}) always see everything.</p>
+        <div id="people">${list}</div>
+      </div>`;
+    const form = $('#addform');
+    form.querySelectorAll('input[name=kind]').forEach(r => r.onchange = () => $('#add-email').classList.toggle('hidden', form.kind.value !== 'google'));
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const er = $('#add-err'), btn = $('#add-go');
+      const name = $('#add-name').value.trim();
+      const apps = [...$('#add-apps').querySelectorAll('input:checked')].map(x => x.dataset.app);
+      const kind = form.kind.value;
+      const email = low($('#add-email').value.trim());
+      er.textContent = '';
+      if (!name) { er.textContent = 'Type their name.'; $('#add-name').focus(); return; }
+      if (kind === 'google' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { er.textContent = 'Type their Google email.'; $('#add-email').focus(); return; }
+      if (kind === 'google' && people.some(p => p.email === email && p.saved)) { er.textContent = 'That email is already on the team.'; return; }
+      btn.disabled = true;
+      try {
+        if (kind === 'code') { const made = await makeCode(name); await saveAccess({ email: made.email, name, kind: 'code', apps, active: true }); showCode(name, made.code); }
+        else await saveAccess({ email, name, kind: 'google', apps, active: true });
+        await loadPeople(); drawTeam();
+      } catch (x) { er.textContent = 'Could not add them: ' + ((x && (x.code || x.message)) || 'error'); }
+      btn.disabled = false;
+    };
+    $('#people').onchange = async e => {
+      const t = e.target.closest('input[data-app]'); if (!t) return;
+      const row = t.closest('.person'), p = people[+row.dataset.i];
+      const apps = [...row.querySelectorAll('input[data-app]:checked')].map(x => x.dataset.app);
+      try { await saveAccess({ ...p, apps }); p.apps = apps; p.saved = true; }
+      catch (x) { t.checked = !t.checked; alertRow(row, 'Not saved. Try again.'); }
+    };
+    $('#people').onclick = async e => {
+      const b = e.target.closest('button[data-act]'); if (!b) return;
+      const row = b.closest('.person'), p = people[+row.dataset.i];
+      b.disabled = true;
+      try {
+        if (b.dataset.act === 'pause') await saveAccess({ ...p, active: p.active === false });
+        if (b.dataset.act === 'remove') {
+          if (!confirm(`Remove ${p.name || p.email}? They will not be able to get in any more.`)) { b.disabled = false; return; }
+          if (p.saved) await db.collection('access').doc(p.email).delete();
+          else await saveAccess({ ...p, active: false });
+        }
+        if (b.dataset.act === 'recode') {
+          if (!confirm(`Give ${p.name} a new code? Their old code stops working straight away.`)) { b.disabled = false; return; }
+          const made = await makeCode(p.name);
+          await saveAccess({ ...p, email: made.email });
+          await db.collection('access').doc(p.email).delete();
+          showCode(p.name, made.code);
+        }
+        await loadPeople(); drawTeam();
+      } catch (x) { b.disabled = false; alertRow(row, 'That did not work: ' + ((x && x.code) || 'error')); }
+    };
+  }
+  function alertRow(row, msg) {
+    let n = row.querySelector('.err'); if (!n) { n = document.createElement('div'); n.className = 'err'; n.setAttribute('role', 'alert'); row.appendChild(n); }
+    n.textContent = msg;
+  }
+  function saveAccess(p) {
+    return db.collection('access').doc(low(p.email)).set({
+      name: p.name || '', kind: p.kind || 'google', apps: (p.apps || []).filter(id => APPS.some(a => a.id === id)),
+      active: p.active !== false, at: new Date().toISOString(), by: low(auth.currentUser && auth.currentUser.email)
+    });
+  }
+  // Makes a new Firebase login for a code on a separate, throwaway app so the owner stays signed in.
+  async function makeCode(name) {
+    const tmp = firebase.initializeApp(window.FIREBASE_CONFIG, 'code-' + Date.now());
+    try {
+      const a = tmp.auth();
+      await a.setPersistence(firebase.auth.Auth.Persistence.NONE);
+      for (let tries = 0; tries < 5; tries++) {
+        let n = ''; for (let i = 0; i < 4; i++) n += LETTERS[rnd(LETTERS.length)];
+        for (let i = 0; i < 8; i++) n += rnd(10);
+        const l = codeLogin(n);
+        try {
+          const c = await a.createUserWithEmailAndPassword(l.email, l.password);
+          await c.user.updateProfile({ displayName: name }).catch(() => {});
+          await a.signOut();
+          return { email: l.email, code: codeShow(n) };
+        } catch (x) { if (!/email-already-in-use/.test((x && x.code) || '')) throw x; }
+      }
+      throw new Error('Could not make a code. Try again.');
+    } finally { tmp.delete().catch(() => {}); }
+  }
+  function showCode(name, code) {
+    const box = document.createElement('div');
+    box.className = 'codebox';
+    box.innerHTML = `<div class="card" role="dialog" aria-modal="true" aria-labelledby="code-h">
+      <h2 id="code-h">${esc(name)}'s code</h2>
+      <p class="sub" style="margin:0">Send this to them now. It is not saved anywhere, so it can't be shown again. If it gets lost, press New code.</p>
+      <div class="code" id="code-v">${esc(code)}</div>
+      <div class="row2"><button class="btn primary" type="button" id="code-copy">Copy</button><button class="btn sm" type="button" id="code-done">Done</button></div>
+      <p class="fine">They sign in at cityclubops.co.za by typing it in the PIN or code box.</p></div>`;
+    document.body.appendChild(box);
+    $('#code-copy').onclick = async () => { try { await navigator.clipboard.writeText(code); $('#code-copy').textContent = 'Copied'; } catch (x) { $('#code-copy').textContent = 'Select and copy it'; } };
+    $('#code-done').onclick = () => box.remove();
+    $('#code-done').focus();
+  }
 })();
 </script>
 </body>

@@ -33,4 +33,6 @@ The Beds24 key lives only in the Apps Script's properties, never in this reposit
 ## Landing page (cityclubops.co.za)
 `landing/` is the cityclubops.co.za front door (Google or PIN sign-in, then a tile per business).
 It is plain static files deployed by the Netlify project "citycluboperations" with Base directory `landing`.
-Edit tiles and allowed emails in `landing/config.js`. `landing-src/` holds the page source (`index.src.html`, `%MARK%` = mark.png as a data URI) and the favicon generator.
+Edit tiles and owner emails in `landing/config.js`.
+Owners see every tile and a **Team** page. There they add team members, either with their Google email or with a personal team code (like `ABCD-1234-5678`), and tick which tiles each person sees.
+Each code is its own Firebase login (`abcd@team.cityclubops.co.za`, password `cco-<code>`), so the code itself is never stored. The tile list for each person is kept in Firestore `access/{email}`, and the `access` block in `firestore.rules.template` lets each person read only their own entry. `landing-src/` holds the page source (`index.src.html`, `%MARK%` = mark.png as a data URI) and the favicon generator.

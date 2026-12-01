@@ -9,21 +9,27 @@ window.FIREBASE_CONFIG = {
   messagingSenderId: "829044314860",
   appId: "1:829044314860:web:c885247f2e96e98d200bc9"
 };
-// Only these Google accounts can open the landing page. Anyone else is signed straight out.
-// Add or remove an address here; it goes live when merged to main. (No passwords are kept anywhere on this site.)
-window.ALLOWED_EMAILS = ['josh@thehappyhomeza.com', 'john@thehappyhomeza.com', 'layla@thehappyhomeza.com'];
+// Owners: full access to every tile, and the Team page. (Must match the office emails in the Firestore rules.)
+window.OWNER_EMAILS = ['josh@thehappyhomeza.com', 'john@thehappyhomeza.com'];
+// Everyone else gets in only if an owner added them on the Team page (with Google or a team code),
+// and only sees the tiles ticked for them there. No passwords or codes are kept on this site.
+// People with an old statements-site PIN (tried in this order when someone types a 4 to 8 digit PIN):
+window.PIN_EMAILS = ['josh@thehappyhomeza.com', 'john@thehappyhomeza.com', 'layla@thehappyhomeza.com'];
+// Tiles for a person who has no Team access entry yet (by tile id). The Team page overrides this.
+window.DEFAULT_ACCESS = { 'layla@thehappyhomeza.com': ['statements'] };
 
 // 2) The business tiles. To change where a tile goes, edit its url; it goes live when merged to main.
+//    id: a short name used on the Team page; don't change it once people have access.
 //    Leave url empty ('') and the tile shows "Link coming soon".
 //    The round picture is the site's own favicon (found automatically from its url).
 //    To use a different picture, add icon: 'https://.../logo.png' to that tile.
 //    back: true = this app shows a "City Club Ops" back button (Netlify snippet), but only in
 //    browsers that opened it from these tiles (the tile adds ?from=cco to the link).
 window.CITY_CLUB_APPS = [
-  { name: 'City Club Live',  tag: 'Live',  blurb: 'Live bookings and today at the hotel',         url: 'https://cityclublive.netlify.app', back: true, icon: 'icons/live.png', accent: '#FF6B6B' },
-  { name: 'City Club Ops',   tag: 'Ops',   blurb: 'Operations, cleaning and maintenance',          url: 'https://cityclubhotelops.netlify.app', back: true, accent: '#3DD6C6' },
-  { name: 'City Club Maintenance', tag: 'Fix', blurb: 'Maintenance jobs and staff tasks',       url: 'https://cityclubmaintenance.netlify.app', back: true, icon: 'https://cityclubmaintenance.netlify.app/apple-touch-icon.png', accent: '#4C8DFF' },
-  { name: 'Owner Statements', tag: 'OS', blurb: 'Hotel owner statements and monthly payouts',          url: 'https://cityclubpayouts.netlify.app', back: true, icon: 'icons/hotel.png', accent: '#DF81FF' },
-  { name: 'City Club Hotel', tag: 'Hotel', blurb: 'Hotel website (cityclubhotels.co.za)',      url: 'https://cityclubhotels.co.za', accent: '#7C5CFF' },
-  { name: 'KM Furniture',    tag: 'KM',    blurb: 'Furniture back office',                         url: 'https://cityclubinteriors.co.za/admin', accent: '#F5B544' }
+  { id: 'live', name: 'City Club Live',  tag: 'Live',  blurb: 'Live bookings and today at the hotel',         url: 'https://cityclublive.netlify.app', back: true, icon: 'icons/live.png', accent: '#FF6B6B' },
+  { id: 'ops', name: 'City Club Ops',   tag: 'Ops',   blurb: 'Operations, cleaning and maintenance',          url: 'https://cityclubhotelops.netlify.app', back: true, accent: '#3DD6C6' },
+  { id: 'maint', name: 'City Club Maintenance', tag: 'Fix', blurb: 'Maintenance jobs and staff tasks',       url: 'https://cityclubmaintenance.netlify.app', back: true, icon: 'https://cityclubmaintenance.netlify.app/apple-touch-icon.png', accent: '#4C8DFF' },
+  { id: 'statements', name: 'Owner Statements', tag: 'OS', blurb: 'Hotel owner statements and monthly payouts',          url: 'https://cityclubpayouts.netlify.app', back: true, icon: 'icons/hotel.png', accent: '#DF81FF' },
+  { id: 'hotel', name: 'City Club Hotel', tag: 'Hotel', blurb: 'Hotel website (cityclubhotels.co.za)',      url: 'https://cityclubhotels.co.za', accent: '#7C5CFF' },
+  { id: 'km', name: 'KM Furniture',    tag: 'KM',    blurb: 'Furniture back office',                         url: 'https://cityclubinteriors.co.za/admin', accent: '#F5B544' }
 ];

@@ -116,6 +116,44 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
   .hello { margin-top: 26px; }
 }
 @media (max-width: 360px) { .grid { grid-template-columns: 1fr; } }
+/* Team access (owners only) */
+.who .btn.team { background: var(--ink); color: #fff; border-color: var(--ink); }
+.who .btn.team:hover { background: #2c2a33; }
+#team { margin-top: 8px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 20px; box-shadow: var(--shadow); margin: 0 0 16px; }
+.panel h3 { margin: 0 0 4px; font-size: 17px; }
+.panel .sub { margin: 0 0 16px; font-size: 14px; }
+.form { display: grid; gap: 12px; }
+.row2 { display: flex; gap: 10px; flex-wrap: wrap; }
+.row2 > * { flex: 1 1 200px; }
+.row2 > .seg { flex: 0 0 auto; align-self: center; }
+.in { width: 100%; background: var(--panel2); border: 1px solid var(--line); color: var(--ink); border-radius: 12px; font: inherit; padding: 10px 12px; }
+.in:focus { outline: none; border-color: var(--orchid); box-shadow: 0 0 0 4px var(--orchid-soft); background: #fff; }
+.seg { display: inline-flex; background: var(--panel2); border-radius: 999px; padding: 3px; gap: 2px; }
+.seg label { padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--muted); }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label:has(input:checked) { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.ticks { display: flex; flex-wrap: wrap; gap: 6px; }
+.tick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; user-select: none; color: var(--muted); }
+.tick input { position: absolute; opacity: 0; pointer-events: none; }
+.tick:has(input:checked) { background: var(--ink); border-color: var(--ink); color: #fff; }
+.tick:has(input:focus-visible) { outline: 3px solid var(--orchid); outline-offset: 2px; }
+.person { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.person:first-child { border-top: 0; padding-top: 0; }
+.person .nm { font-weight: 700; }
+.person .how { font-size: 13px; color: var(--muted); }
+.person .acts { display: flex; gap: 6px; align-items: flex-start; flex-wrap: wrap; justify-content: flex-end; }
+.person .ticks { grid-column: 1 / -1; }
+.person.off .nm, .person.off .ticks { opacity: .45; }
+.sm { background: var(--panel); border: 1px solid var(--line); color: var(--ink); padding: 6px 12px; font-size: 13px; }
+.sm:hover { background: var(--panel2); }
+.sm.danger { color: var(--err); }
+.empty { color: var(--muted); font-size: 14px; }
+.codebox { position: fixed; inset: 0; background: rgba(22,21,26,.45); display: grid; place-items: center; padding: 16px; z-index: 9; }
+.codebox .card h2 { margin: 0 0 6px; font-size: 20px; }
+.codebox .code { font: 700 28px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 2px; background: var(--panel2); border-radius: 14px; padding: 16px 8px; margin: 16px 0; user-select: all; }
+.codebox .row2 { justify-content: center; }
+@media (max-width: 560px) { .person { grid-template-columns: 1fr; } .person .acts { justify-content: flex-start; } }
 </style>
 </head>
 <body>
@@ -131,12 +169,13 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
 <div id="home" class="hidden">
   <div class="bar"><header class="top">
     <div class="brand"><img src="data:image/png;base64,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" alt=""><div class="word">City Club <b>Ops</b></div></div>
-    <div class="who"><div class="who-text"><b id="who-first"></b><span id="who-name"></span></div><div class="avatar" id="avatar" aria-hidden="true"></div><button class="btn" id="signout" type="button">Sign out</button></div>
+    <div class="who"><div class="who-text"><b id="who-first"></b><span id="who-name"></span></div><div class="avatar" id="avatar" aria-hidden="true"></div><button class="btn team hidden" id="teambtn" type="button" aria-expanded="false">Team</button><button class="btn" id="signout" type="button">Sign out</button></div>
   </header></div>
   <div class="wrap">
   <h2 class="hello" id="hello">Welcome back</h2>
-  <p class="sub">Pick a business to open it. Each one has its own sign-in.</p>
+  <p class="sub" id="homesub">Pick a business to open it. Each one has its own sign-in.</p>
   <nav class="grid" id="grid" aria-label="City Club businesses"></nav>
+  <section id="team" class="hidden" aria-labelledby="team-title"></section>
   <p class="foot">cityclubops.co.za</p>
   </div>
 </div>
@@ -144,6 +183,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@12.19.0/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@12.19.0/firebase-auth-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@12.19.0/firebase-firestore-compat.js"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s);
@@ -153,11 +193,24 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* fine */ } }
   };
   const LAST_APP = 'cco-last-app';
-  const ALLOWED = (window.ALLOWED_EMAILS || []).map(e => e.toLowerCase());
+  const low = e => String(e || '').toLowerCase();
+  const OWNERS = (window.OWNER_EMAILS || []).map(low);
+  const PIN_EMAILS = (window.PIN_EMAILS || window.ALLOWED_EMAILS || []).map(low);
+  const DEFAULTS = {};
+  Object.entries(window.DEFAULT_ACCESS || {}).forEach(([k, v]) => { DEFAULTS[low(k)] = v; });
   const APPS = window.CITY_CLUB_APPS || [];
+  // Team codes look like KQMT-4827-9315: four letters say who it is, eight digits are the secret.
+  // Each code is its own Firebase login (kqmt@team.cityclubops.co.za); the code is never stored anywhere.
+  const TEAM_DOMAIN = 'team.cityclubops.co.za';
+  const LETTERS = 'abcdefghjkmnpqrstuvwxyz';
+  const codeNorm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const isCode = n => /^[a-z]{4}[0-9]{8}$/.test(n);
+  const codeLogin = n => ({ email: `${n.slice(0, 4)}@${TEAM_DOMAIN}`, password: `cco-${n}` });
+  const codeShow = n => `${n.slice(0, 4)}-${n.slice(4, 8)}-${n.slice(8)}`.toUpperCase();
 
   firebase.initializeApp(window.FIREBASE_CONFIG);
   const auth = firebase.auth();
+  const db = firebase.firestore();
   // "Keep me signed in": remembered per device. On = stay signed in until Sign out; off = until the browser closes.
   const KEEP = 'cco-keep';
   const keepOn = () => store.get(KEEP) !== '0';
@@ -191,36 +244,47 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
       </button>
       <div id="err" class="err" role="alert">${esc(lockNote)}</div>
       <label class="keep"><input type="checkbox" id="keep" ${keepOn() ? 'checked' : ''}> Keep me signed in on this device</label>
-      <div class="or"><span>or use your PIN</span></div>
+      <div class="or"><span>or use your PIN or team code</span></div>
       <div class="pinrow">
-        <label for="pin" class="lab sr">PIN</label>
-        <input id="pin" class="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN" aria-label="PIN">
+        <label for="pin" class="lab sr">PIN or team code</label>
+        <input id="pin" class="pin" type="password" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PIN or code" aria-label="PIN or team code" style="letter-spacing:3px">
         <button class="btn primary" id="pingo" type="button">Go</button>
       </div>
-      <p class="fine">Same PIN as the owner statements site. Only approved City Club accounts can get in.</p>`;
+      <p class="fine">Team members: type the code you were given. Only people added by the owner can get in.</p>`;
     const pin = $('#pin'), pingo = $('#pingo');
     let busy = false;
     $('#keep').addEventListener('change', e => { store.set(KEEP, e.target.checked ? '1' : '0'); applyKeep(); });
     async function pinSignIn() {
       if (busy) return;
-      if (!/^\d{4,8}$/.test(pin.value)) { err.textContent = 'Type your 4 to 8 digit PIN.'; pin.focus(); return; }
+      const n = codeNorm(pin.value);
+      const code = isCode(n);
+      if (!code && !/^\d{4,8}$/.test(n)) { err.textContent = 'Type your PIN, or your team code (like ABCD-1234-5678).'; pin.focus(); return; }
       busy = true; pingo.disabled = true; err.textContent = '';
-      const last = store.get('cco-last-user');
-      const order = [...new Set([last, ...ALLOWED].filter(Boolean))];
       let c = '';
-      for (const who of order) {
-        try { await auth.signInWithEmailAndPassword(who, `cch-${pin.value}-statements`); store.set('cco-last-user', who); c = 'ok'; break; }
-        catch (x) { c = (x && x.code) || ''; if (/too-many|network/.test(c)) break; }
+      if (code) {
+        const l = codeLogin(n);
+        try { await auth.signInWithEmailAndPassword(l.email, l.password); c = 'ok'; }
+        catch (x) { c = (x && x.code) || ''; }
+      } else {
+        const last = low(store.get('cco-last-user'));
+        const order = [...new Set([PIN_EMAILS.includes(last) ? last : '', ...PIN_EMAILS].filter(Boolean))];
+        for (const who of order) {
+          try { await auth.signInWithEmailAndPassword(who, `cch-${n}-statements`); store.set('cco-last-user', who); c = 'ok'; break; }
+          catch (x) { c = (x && x.code) || ''; if (/too-many|network/.test(c)) break; }
+        }
       }
       if (c !== 'ok') {
-        err.textContent = /too-many|network/.test(c) ? authMsg(c) : 'That PIN is not right. Try again.';
+        err.textContent = /too-many|network/.test(c) ? authMsg(c) : code ? 'That code is not right. Check it and try again.' : 'That PIN is not right. Try again.';
         pin.value = ''; pin.classList.remove('shake'); void pin.offsetWidth; pin.classList.add('shake'); pin.focus();
       }
       busy = false; pingo.disabled = false;
     }
     pingo.onclick = pinSignIn;
     pin.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pinSignIn(); } });
-    pin.addEventListener('input', () => { if (pin.value.length === 4 && /^\d+$/.test(pin.value)) pinSignIn(); });
+    pin.addEventListener('input', () => {
+      const n = codeNorm(pin.value);
+      if ((n.length === 4 && /^\d+$/.test(n) && /^\d+$/.test(pin.value)) || isCode(n)) pinSignIn();
+    });
     const go = $('#go'), err = $('#err');
     go.focus();
     $('#lock-form').onsubmit = async e => {
@@ -238,16 +302,20 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     };
   }
 
-  function renderHome(user) {
-    const name = friendly(user);
-    $('#who-name').textContent = user.email || '';
-    $('#hello').textContent = `${greeting()}${name ? ', ' + name : ''}`;
+  function renderHome(user, acc) {
+    const name = acc.name ? acc.name.split(' ')[0] : friendly(user);
+    $('#who-name').textContent = acc.owner ? (user.email || '') : acc.code ? 'Team code' : (user.email || '');
+    homeHello = `${greeting()}${name ? ', ' + name : ''}`;
+    $('#hello').textContent = homeHello;
     const last = store.get(LAST_APP);
     $('#who-first').textContent = name;
     if (user.photoURL) $('#avatar').innerHTML = `<img src="${esc(user.photoURL)}" alt="" referrerpolicy="no-referrer" style="width:100%;height:100%;border-radius:50%;object-fit:cover">`;
     else $('#avatar').textContent = (name || '?').charAt(0);
     const iconFor = a => a.icon || (a.url ? new URL('/favicon.png', a.url).href : '');
-    $('#grid').innerHTML = APPS.map((a, i) => {
+    const mine = APPS.map((a, i) => [a, i]).filter(([a]) => acc.owner || (acc.apps || []).includes(a.id));
+    $('#homesub').textContent = mine.length ? 'Pick a business to open it. Each one has its own sign-in.' : 'No businesses have been opened for you yet. Ask the owner to tick them on the Team page.';
+    $('#teambtn').classList.toggle('hidden', !acc.owner);
+    $('#grid').innerHTML = mine.map(([a, i]) => {
       const ini = esc(a.tag || a.name.slice(0, 2));
       const ic = iconFor(a);
       const inner = `
@@ -279,14 +347,199 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
 
   $('#signout').onclick = () => auth.signOut();
 
-  auth.onAuthStateChanged(user => {
-    if (user && !ALLOWED.includes((user.email || '').toLowerCase())) {
-      lockNote = `${user.email || 'That account'} does not have access. Sign in with an approved City Club account.`;
+  // Who may see which tiles. Owners see everything. Everyone else needs an entry on the
+  // Team page (Firestore access/{email}); the rules only let a person read their own entry.
+  async function accessFor(user) {
+    const em = low(user.email);
+    if (!em) return null;
+    if (OWNERS.includes(em)) return { owner: true };
+    const code = em.endsWith('@' + TEAM_DOMAIN);
+    try {
+      const d = await db.collection('access').doc(em).get();
+      if (d.exists) {
+        const a = d.data() || {};
+        return a.active === false ? null : { apps: Array.isArray(a.apps) ? a.apps : [], name: a.name || '', code };
+      }
+    } catch (x) { /* rules not published yet, or offline: fall back to config */ }
+    return DEFAULTS[em] ? { apps: DEFAULTS[em], code } : null;
+  }
+
+  let seq = 0;
+  auth.onAuthStateChanged(async user => {
+    const my = ++seq;
+    closeTeam();
+    if (!user) { $('#grid').innerHTML = ''; lockView(); show('lock'); return; }
+    const acc = await accessFor(user);
+    if (my !== seq) return;
+    if (!acc) {
+      lockNote = /@team\./.test(user.email || '') ? 'That code is no longer active. Ask the owner for a new one.'
+        : `${user.email || 'That account'} does not have access. Ask the owner to add you on the Team page.`;
       auth.signOut(); return;
     }
-    if (user) { renderHome(user); show('home'); }
-    else { $('#grid').innerHTML = ''; lockView(); show('lock'); }
+    renderHome(user, acc); show('home');
   });
+
+  // ---------- Team page (owners only) ----------
+  let people = [], teamOpen = false, homeHello = '';
+  const appName = id => (APPS.find(a => a.id === id) || {}).name || id;
+  const rnd = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
+  function closeTeam() {
+    teamOpen = false;
+    $('#team').classList.add('hidden'); $('#team').innerHTML = '';
+    $('#grid').classList.remove('hidden'); $('#homesub').classList.remove('hidden');
+    $('#teambtn').textContent = 'Team'; $('#teambtn').setAttribute('aria-expanded', 'false');
+    if (homeHello) $('#hello').textContent = homeHello;
+  }
+  $('#teambtn').onclick = () => { if (teamOpen) closeTeam(); else openTeam(); };
+
+  async function openTeam() {
+    teamOpen = true;
+    $('#grid').classList.add('hidden'); $('#homesub').classList.add('hidden');
+    $('#teambtn').textContent = 'Businesses'; $('#teambtn').setAttribute('aria-expanded', 'true');
+    $('#hello').textContent = 'Team access';
+    $('#team').classList.remove('hidden');
+    $('#team').innerHTML = '<p class="empty">Loading…</p>';
+    await loadPeople();
+    if (teamOpen) drawTeam();
+  }
+  async function loadPeople() {
+    const byEmail = {};
+    try {
+      const snap = await db.collection('access').get();
+      snap.forEach(d => { byEmail[d.id] = { ...d.data(), email: d.id, saved: true }; });
+    } catch (x) { $('#team').innerHTML = `<p class="err">Could not load the team (${esc((x && x.code) || 'error')}). Check your connection and try again.</p>`; teamOpen = false; return; }
+    Object.entries(DEFAULTS).forEach(([em, apps]) => { if (!byEmail[em]) byEmail[em] = { email: em, name: em.split('@')[0], kind: 'google', apps, active: true, saved: false }; });
+    people = Object.values(byEmail).sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email)));
+  }
+  const ticks = on => APPS.map(a => `<label class="tick"><input type="checkbox" data-app="${esc(a.id)}" ${on.includes(a.id) ? 'checked' : ''}>${esc(a.name)}</label>`).join('');
+  function drawTeam() {
+    const list = people.length ? people.map((p, i) => `
+      <div class="person ${p.active === false ? 'off' : ''}" data-i="${i}">
+        <div><div class="nm">${esc(p.name || p.email)}</div>
+          <div class="how">${p.kind === 'code' ? 'Team code ' + esc(String(p.email).slice(0, 4).toUpperCase()) + '-••••-••••' : 'Google or PIN · ' + esc(p.email)}${p.active === false ? ' · paused' : ''}</div></div>
+        <div class="acts">
+          <button class="btn sm" type="button" data-act="pause">${p.active === false ? 'Turn on' : 'Pause'}</button>
+          ${p.kind === 'code' ? '<button class="btn sm" type="button" data-act="recode">New code</button>' : ''}
+          <button class="btn sm danger" type="button" data-act="remove">Remove</button>
+        </div>
+        <div class="ticks" role="group" aria-label="Businesses ${esc(p.name || p.email)} can see">${ticks(p.apps || [])}</div>
+      </div>`).join('') : '<p class="empty">Nobody added yet.</p>';
+    $('#team').innerHTML = `
+      <div class="panel">
+        <h3 id="team-title">Add a team member</h3>
+        <p class="sub">Give them a personal code, or let them use their Google account. Tick the businesses they should see.</p>
+        <form class="form" id="addform" novalidate>
+          <div class="row2">
+            <input class="in" id="add-name" placeholder="Name (e.g. Layla)" aria-label="Name" maxlength="60">
+            <div class="seg" role="radiogroup" aria-label="How they sign in">
+              <label><input type="radio" name="kind" value="code" checked>Team code</label>
+              <label><input type="radio" name="kind" value="google">Google email</label>
+            </div>
+          </div>
+          <input class="in hidden" id="add-email" type="email" placeholder="Their Google email" aria-label="Google email">
+          <div class="ticks" id="add-apps" role="group" aria-label="Businesses they can see">${ticks([])}</div>
+          <div><button class="btn primary" type="submit" id="add-go">Add person</button> <span class="err" id="add-err" role="alert"></span></div>
+        </form>
+      </div>
+      <div class="panel">
+        <h3>Team</h3>
+        <p class="sub">Changes save straight away. Owners (${esc(OWNERS.join(', '))}) always see everything.</p>
+        <div id="people">${list}</div>
+      </div>`;
+    const form = $('#addform');
+    form.querySelectorAll('input[name=kind]').forEach(r => r.onchange = () => $('#add-email').classList.toggle('hidden', form.kind.value !== 'google'));
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const er = $('#add-err'), btn = $('#add-go');
+      const name = $('#add-name').value.trim();
+      const apps = [...$('#add-apps').querySelectorAll('input:checked')].map(x => x.dataset.app);
+      const kind = form.kind.value;
+      const email = low($('#add-email').value.trim());
+      er.textContent = '';
+      if (!name) { er.textContent = 'Type their name.'; $('#add-name').focus(); return; }
+      if (kind === 'google' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { er.textContent = 'Type their Google email.'; $('#add-email').focus(); return; }
+      if (kind === 'google' && people.some(p => p.email === email && p.saved)) { er.textContent = 'That email is already on the team.'; return; }
+      btn.disabled = true;
+      try {
+        if (kind === 'code') { const made = await makeCode(name); await saveAccess({ email: made.email, name, kind: 'code', apps, active: true }); showCode(name, made.code); }
+        else await saveAccess({ email, name, kind: 'google', apps, active: true });
+        await loadPeople(); drawTeam();
+      } catch (x) { er.textContent = 'Could not add them: ' + ((x && (x.code || x.message)) || 'error'); }
+      btn.disabled = false;
+    };
+    $('#people').onchange = async e => {
+      const t = e.target.closest('input[data-app]'); if (!t) return;
+      const row = t.closest('.person'), p = people[+row.dataset.i];
+      const apps = [...row.querySelectorAll('input[data-app]:checked')].map(x => x.dataset.app);
+      try { await saveAccess({ ...p, apps }); p.apps = apps; p.saved = true; }
+      catch (x) { t.checked = !t.checked; alertRow(row, 'Not saved. Try again.'); }
+    };
+    $('#people').onclick = async e => {
+      const b = e.target.closest('button[data-act]'); if (!b) return;
+      const row = b.closest('.person'), p = people[+row.dataset.i];
+      b.disabled = true;
+      try {
+        if (b.dataset.act === 'pause') await saveAccess({ ...p, active: p.active === false });
+        if (b.dataset.act === 'remove') {
+          if (!confirm(`Remove ${p.name || p.email}? They will not be able to get in any more.`)) { b.disabled = false; return; }
+          if (p.saved) await db.collection('access').doc(p.email).delete();
+          else await saveAccess({ ...p, active: false });
+        }
+        if (b.dataset.act === 'recode') {
+          if (!confirm(`Give ${p.name} a new code? Their old code stops working straight away.`)) { b.disabled = false; return; }
+          const made = await makeCode(p.name);
+          await saveAccess({ ...p, email: made.email });
+          await db.collection('access').doc(p.email).delete();
+          showCode(p.name, made.code);
+        }
+        await loadPeople(); drawTeam();
+      } catch (x) { b.disabled = false; alertRow(row, 'That did not work: ' + ((x && x.code) || 'error')); }
+    };
+  }
+  function alertRow(row, msg) {
+    let n = row.querySelector('.err'); if (!n) { n = document.createElement('div'); n.className = 'err'; n.setAttribute('role', 'alert'); row.appendChild(n); }
+    n.textContent = msg;
+  }
+  function saveAccess(p) {
+    return db.collection('access').doc(low(p.email)).set({
+      name: p.name || '', kind: p.kind || 'google', apps: (p.apps || []).filter(id => APPS.some(a => a.id === id)),
+      active: p.active !== false, at: new Date().toISOString(), by: low(auth.currentUser && auth.currentUser.email)
+    });
+  }
+  // Makes a new Firebase login for a code on a separate, throwaway app so the owner stays signed in.
+  async function makeCode(name) {
+    const tmp = firebase.initializeApp(window.FIREBASE_CONFIG, 'code-' + Date.now());
+    try {
+      const a = tmp.auth();
+      await a.setPersistence(firebase.auth.Auth.Persistence.NONE);
+      for (let tries = 0; tries < 5; tries++) {
+        let n = ''; for (let i = 0; i < 4; i++) n += LETTERS[rnd(LETTERS.length)];
+        for (let i = 0; i < 8; i++) n += rnd(10);
+        const l = codeLogin(n);
+        try {
+          const c = await a.createUserWithEmailAndPassword(l.email, l.password);
+          await c.user.updateProfile({ displayName: name }).catch(() => {});
+          await a.signOut();
+          return { email: l.email, code: codeShow(n) };
+        } catch (x) { if (!/email-already-in-use/.test((x && x.code) || '')) throw x; }
+      }
+      throw new Error('Could not make a code. Try again.');
+    } finally { tmp.delete().catch(() => {}); }
+  }
+  function showCode(name, code) {
+    const box = document.createElement('div');
+    box.className = 'codebox';
+    box.innerHTML = `<div class="card" role="dialog" aria-modal="true" aria-labelledby="code-h">
+      <h2 id="code-h">${esc(name)}'s code</h2>
+      <p class="sub" style="margin:0">Send this to them now. It is not saved anywhere, so it can't be shown again. If it gets lost, press New code.</p>
+      <div class="code" id="code-v">${esc(code)}</div>
+      <div class="row2"><button class="btn primary" type="button" id="code-copy">Copy</button><button class="btn sm" type="button" id="code-done">Done</button></div>
+      <p class="fine">They sign in at cityclubops.co.za by typing it in the PIN or code box.</p></div>`;
+    document.body.appendChild(box);
+    $('#code-copy').onclick = async () => { try { await navigator.clipboard.writeText(code); $('#code-copy').textContent = 'Copied'; } catch (x) { $('#code-copy').textContent = 'Select and copy it'; } };
+    $('#code-done').onclick = () => box.remove();
+    $('#code-done').focus();
+  }
 })();
 </script>
 </body>
