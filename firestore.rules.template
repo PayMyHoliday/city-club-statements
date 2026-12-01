@@ -67,6 +67,11 @@ service cloud.firestore {
     match /beds24/{id} {
       allow read, write: if mailer();
     }
+    // cityclubops.co.za landing page: which business tiles each team member sees (set by the office on
+    // the landing page's Team page). Each person may only read their own entry; the office edits all.
+    match /access/{id} {
+      allow read: if id == email();
+    }
     // the email wording set in Email settings (accounts only reads it)
     match /config/mail {
       allow read: if can('email');
