@@ -1,0 +1,7 @@
+# cityclubops.co.za landing page. In Netlify, set Base directory to "landing".
+# Plain static files: no build step.
+[build]
+  publish = "."
+  command = ""
+  # Only rebuild the landing page when something in landing/ changed.
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."

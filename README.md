@@ -29,3 +29,8 @@ The Beds24 key lives only in the Apps Script's properties, never in this reposit
 ## Database rules
 
 `firestore.rules.template` holds the Firestore rules. Fill in the office and accounts emails, then publish them in the Firebase console. The rules also read each person's switches from `team/{email}` (the office's Team screen).
+
+## Landing page (cityclubops.co.za)
+`landing/` is the cityclubops.co.za front door (Google or PIN sign-in, then a tile per business).
+It is plain static files deployed by the Netlify project "citycluboperations" with Base directory `landing`.
+Edit tiles and allowed emails in `landing/config.js`. `landing-src/` holds the page source (`index.src.html`, `%MARK%` = mark.png as a data URI) and the favicon generator.
