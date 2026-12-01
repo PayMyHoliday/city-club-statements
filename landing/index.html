@@ -61,6 +61,8 @@ body {
 .pinrow .pin { flex: 1; }
 .pinrow .pin::placeholder { letter-spacing: 2px; font-size: 15px; font-weight: 500; color: #a5a2b1; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.keep { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--ink); margin: 4px 0 14px; cursor: pointer; user-select: none; }
+.keep input { width: 18px; height: 18px; accent-color: var(--ink); margin: 0; cursor: pointer; }
 .fine { color: #8d8a99; font-size: 12px; margin: 14px 0 0; }
 .btn:focus-visible, .tile:focus-visible { outline: 3px solid var(--orchid); outline-offset: 3px; }
 @keyframes shake { 20%,60% { transform: translateX(-6px); } 40%,80% { transform: translateX(6px); } }
@@ -156,7 +158,11 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
 
   firebase.initializeApp(window.FIREBASE_CONFIG);
   const auth = firebase.auth();
-  auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+  // "Keep me signed in": remembered per device. On = stay signed in until Sign out; off = until the browser closes.
+  const KEEP = 'cco-keep';
+  const keepOn = () => store.get(KEEP) !== '0';
+  const applyKeep = () => auth.setPersistence(keepOn() ? firebase.auth.Auth.Persistence.LOCAL : firebase.auth.Auth.Persistence.SESSION).catch(() => {});
+  applyKeep();
   let lockNote = '';
 
   function show(id) { $('#lock').classList.toggle('hidden', id !== 'lock'); $('#home').classList.toggle('hidden', id !== 'home'); }
@@ -184,6 +190,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
         <span>Sign in with Google</span>
       </button>
       <div id="err" class="err" role="alert">${esc(lockNote)}</div>
+      <label class="keep"><input type="checkbox" id="keep" ${keepOn() ? 'checked' : ''}> Keep me signed in on this device</label>
       <div class="or"><span>or use your PIN</span></div>
       <div class="pinrow">
         <label for="pin" class="lab sr">PIN</label>
@@ -193,6 +200,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
       <p class="fine">Same PIN as the owner statements site. Only approved City Club accounts can get in.</p>`;
     const pin = $('#pin'), pingo = $('#pingo');
     let busy = false;
+    $('#keep').addEventListener('change', e => { store.set(KEEP, e.target.checked ? '1' : '0'); applyKeep(); });
     async function pinSignIn() {
       if (busy) return;
       if (!/^\d{4,8}$/.test(pin.value)) { err.textContent = 'Type your 4 to 8 digit PIN.'; pin.focus(); return; }

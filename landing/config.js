@@ -10,10 +10,10 @@ window.FIREBASE_CONFIG = {
   appId: "1:829044314860:web:c885247f2e96e98d200bc9"
 };
 // Only these Google accounts can open the landing page. Anyone else is signed straight out.
-// Add or remove an address here and re-upload. (No passwords are kept anywhere on this site.)
+// Add or remove an address here; it goes live when merged to main. (No passwords are kept anywhere on this site.)
 window.ALLOWED_EMAILS = ['josh@thehappyhomeza.com', 'john@thehappyhomeza.com', 'layla@thehappyhomeza.com'];
 
-// 2) The business tiles. To change where a tile goes, edit its url and re-upload.
+// 2) The business tiles. To change where a tile goes, edit its url; it goes live when merged to main.
 //    Leave url empty ('') and the tile shows "Link coming soon".
 //    The round picture is the site's own favicon (found automatically from its url).
 //    To use a different picture, add icon: 'https://.../logo.png' to that tile.
