@@ -25,5 +25,5 @@ window.CITY_CLUB_APPS = [
   { name: 'City Club Maintenance', tag: 'Fix', blurb: 'Maintenance jobs and staff tasks',       url: 'https://cityclubmaintenance.netlify.app', back: true, icon: 'https://cityclubmaintenance.netlify.app/apple-touch-icon.png', accent: '#4C8DFF' },
   { name: 'Owner Statements', tag: 'OS', blurb: 'Hotel owner statements and monthly payouts',          url: 'https://cityclubpayouts.netlify.app', back: true, icon: 'icons/hotel.png', accent: '#DF81FF' },
   { name: 'City Club Hotel', tag: 'Hotel', blurb: 'Hotel website (cityclubhotels.co.za)',      url: 'https://cityclubhotels.co.za', accent: '#7C5CFF' },
-  { name: 'KM Furniture',    tag: 'KM',    blurb: 'Furniture business',                            url: 'https://cityclubinteriors.co.za', accent: '#F5B544' }
+  { name: 'KM Furniture',    tag: 'KM',    blurb: 'Furniture back office',                         url: 'https://cityclubinteriors.co.za/admin', accent: '#F5B544' }
 ];
