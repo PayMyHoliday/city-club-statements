@@ -17,10 +17,12 @@ window.ALLOWED_EMAILS = ['josh@thehappyhomeza.com', 'john@thehappyhomeza.com', '
 //    Leave url empty ('') and the tile shows "Link coming soon".
 //    The round picture is the site's own favicon (found automatically from its url).
 //    To use a different picture, add icon: 'https://.../logo.png' to that tile.
+//    back: true = this app shows a "City Club Ops" back button (Netlify snippet), but only in
+//    browsers that opened it from these tiles (the tile adds ?from=cco to the link).
 window.CITY_CLUB_APPS = [
-  { name: 'City Club Live',  tag: 'Live',  blurb: 'Live bookings and today at the hotel',         url: 'https://cityclublive.netlify.app', icon: 'icons/live.png', accent: '#FF6B6B' },
-  { name: 'City Club Ops',   tag: 'Ops',   blurb: 'Operations, cleaning and maintenance',          url: 'https://cityclubhotelops.netlify.app', accent: '#3DD6C6' },
-  { name: 'Owner Statements', tag: 'OS', blurb: 'Hotel owner statements and monthly payouts',          url: 'https://cityclubpayouts.netlify.app', icon: 'icons/hotel.png', accent: '#DF81FF' },
+  { name: 'City Club Live',  tag: 'Live',  blurb: 'Live bookings and today at the hotel',         url: 'https://cityclublive.netlify.app', back: true, icon: 'icons/live.png', accent: '#FF6B6B' },
+  { name: 'City Club Ops',   tag: 'Ops',   blurb: 'Operations, cleaning and maintenance',          url: 'https://cityclubhotelops.netlify.app', back: true, accent: '#3DD6C6' },
+  { name: 'Owner Statements', tag: 'OS', blurb: 'Hotel owner statements and monthly payouts',          url: 'https://cityclubpayouts.netlify.app', back: true, icon: 'icons/hotel.png', accent: '#DF81FF' },
   { name: 'City Club Hotel', tag: 'Hotel', blurb: 'Hotel website (cityclubhotels.co.za)',      url: 'https://cityclubhotels.co.za', accent: '#7C5CFF' },
   { name: 'KM Furniture',    tag: 'KM',    blurb: 'Furniture business',                            url: 'https://cityclubinteriors.co.za', accent: '#F5B544' }
 ];

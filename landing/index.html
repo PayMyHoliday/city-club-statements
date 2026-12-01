@@ -263,7 +263,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
           ${a.url ? '<span class="chip live">Open</span>' + (last === a.name ? '<span class="chip last">Last opened</span>' : '') : '<span class="chip">Link coming soon</span>'}
         </div>`;
       return a.url
-        ? `<a class="tile" href="${esc(a.url)}" data-i="${i}" style="--a:${esc(a.accent || '#DF81FF')}">${inner}</a>`
+        ? `<a class="tile" href="${esc(a.back ? a.url + (a.url.includes('?') ? '&' : '?') + 'from=cco' : a.url)}" data-i="${i}" style="--a:${esc(a.accent || '#DF81FF')}">${inner}</a>`
         : `<div class="tile soon" aria-disabled="true" style="--a:${esc(a.accent || '#DF81FF')}">${inner}</div>`;
     }).join('');
     // Use each site's own icon; try favicon.png, then favicon.ico, then fall back to its initials.
