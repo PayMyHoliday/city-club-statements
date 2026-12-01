@@ -1,0 +1,25 @@
+// cityclubops.co.za landing page settings.
+// 1) Firebase: the same Firebase project as the owner statements site (Google sign-in).
+//    These values are not secret: they only say which Firebase project to talk to.
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBJFtalanOP2bxe4RPz9lGrAFKujINzOEE",
+  authDomain: "club-club-statements.firebaseapp.com",
+  projectId: "club-club-statements",
+  storageBucket: "club-club-statements.firebasestorage.app",
+  messagingSenderId: "829044314860",
+  appId: "1:829044314860:web:c885247f2e96e98d200bc9"
+};
+// Only these Google accounts can open the landing page. Anyone else is signed straight out.
+// Add or remove an address here and re-upload. (No passwords are kept anywhere on this site.)
+window.ALLOWED_EMAILS = ['josh@thehappyhomeza.com', 'john@thehappyhomeza.com', 'layla@thehappyhomeza.com'];
+
+// 2) The business tiles. To change where a tile goes, edit its url and re-upload.
+//    Leave url empty ('') and the tile shows "Link coming soon".
+//    The round picture is the site's own favicon (found automatically from its url).
+//    To use a different picture, add icon: 'https://.../logo.png' to that tile.
+window.CITY_CLUB_APPS = [
+  { name: 'City Club Live',  tag: 'Live',  blurb: 'Live bookings and today at the hotel',         url: '', accent: '#FF6B6B' },
+  { name: 'City Club Ops',   tag: 'Ops',   blurb: 'Operations, cleaning and maintenance',          url: '', accent: '#3DD6C6' },
+  { name: 'City Club Hotel', tag: 'Hotel', blurb: 'Owner statements and monthly payouts',          url: 'https://cityclubpayouts.netlify.app', icon: 'icons/hotel.png', accent: '#DF81FF' },
+  { name: 'KM Furniture',    tag: 'KM',    blurb: 'Furniture business',                            url: '', accent: '#F5B544' }
+];

@@ -1,0 +1,5 @@
+# cityclubops.co.za landing page. In Netlify, set Base directory to "landing".
+# Plain static files: no build step.
+[build]
+  publish = "."
+  command = ""
