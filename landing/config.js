@@ -23,6 +23,7 @@ window.DEFAULT_ACCESS = { 'layla@thehappyhomeza.com': ['statements'] };
 //    Leave url empty ('') and the tile shows "Link coming soon".
 //    The round picture is the site's own favicon (found automatically from its url).
 //    To use a different picture, add icon: 'https://.../logo.png' to that tile.
+//    links: [{ label, url }, ...] = show buttons on the tile instead of one link (e.g. website + admin).
 //    back: true = this app shows a "City Club Ops" back button (Netlify snippet), but only in
 //    browsers that opened it from these tiles (the tile adds ?from=cco to the link).
 window.CITY_CLUB_APPS = [
@@ -31,5 +32,6 @@ window.CITY_CLUB_APPS = [
   { id: 'maint', name: 'City Club Maintenance', tag: 'Fix', blurb: 'Maintenance jobs and staff tasks',       url: 'https://cityclubmaintenance.netlify.app', back: true, icon: 'https://cityclubmaintenance.netlify.app/apple-touch-icon.png', accent: '#4C8DFF' },
   { id: 'statements', name: 'Owner Statements', tag: 'OS', blurb: 'Hotel owner statements and monthly payouts',          url: 'https://cityclubpayouts.netlify.app', back: true, icon: 'icons/hotel.png', accent: '#DF81FF' },
   { id: 'hotel', name: 'City Club Hotel', tag: 'Hotel', blurb: 'Hotel website (cityclubhotels.co.za)',      url: 'https://cityclubhotels.co.za', accent: '#7C5CFF' },
-  { id: 'km', name: 'KM Furniture',    tag: 'KM',    blurb: 'Furniture back office',                         url: 'https://cityclubinteriors.co.za/admin', accent: '#F5B544' }
+  { id: 'km', name: 'KM Furniture',    tag: 'KM',    blurb: 'City Club Interiors shop and back office',      url: 'https://cityclubinteriors.co.za', accent: '#F5B544',
+    links: [{ label: 'Admin login', url: 'https://cityclubinteriors.co.za/admin' }, { label: 'Website', url: 'https://cityclubinteriors.co.za' }] }
 ];

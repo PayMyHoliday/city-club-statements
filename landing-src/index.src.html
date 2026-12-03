@@ -104,6 +104,10 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
 .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--panel2); color: var(--muted); }
 .chip.live::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #1fae7a; }
 .chip.last { background: color-mix(in srgb, var(--a) 14%, #fff); color: color-mix(in srgb, var(--a) 75%, #000); }
+.lbtn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 999px; text-decoration: none; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); transition: background .15s ease, color .15s ease; }
+.lbtn:first-child { background: var(--ink); color: #fff; border-color: var(--ink); }
+.lbtn:hover { background: color-mix(in srgb, var(--a) 18%, #fff); color: var(--ink); border-color: color-mix(in srgb, var(--a) 40%, var(--line)); }
+.lbtn:focus-visible { outline: 3px solid var(--orchid); outline-offset: 2px; }
 .tile.soon { cursor: default; box-shadow: none; background: #fbfbfd; border-style: dashed; }
 .tile.soon .pic { filter: grayscale(.6); opacity: .75; }
 .foot { margin-top: 36px; color: #9a97a6; font-size: 12px; text-align: center; }
@@ -321,15 +325,17 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
       const inner = `
         <div class="thead">
           <div class="pic" data-ini="${ini}">${ic ? `<img src="${esc(ic)}" alt="" data-alt="${esc(a.url ? new URL('/favicon.ico', a.url).href : '')}">` : ini}</div>
-          ${a.url ? '<span class="go" aria-hidden="true">→</span>' : ''}
+          ${a.url && !a.links ? '<span class="go" aria-hidden="true">→</span>' : ''}
         </div>
         <div>
           <p class="tname">${esc(a.name)}</p>
           <p class="tblurb">${esc(a.blurb || '')}</p>
         </div>
         <div class="tfoot">
-          ${a.url ? '<span class="chip live">Open</span>' + (last === a.name ? '<span class="chip last">Last opened</span>' : '') : '<span class="chip">Link coming soon</span>'}
+          ${a.links ? a.links.map(l => `<a class="lbtn" href="${esc(l.url)}" data-i="${i}">${esc(l.label)}</a>`).join('') + (last === a.name ? '<span class="chip last">Last opened</span>' : '')
+            : a.url ? '<span class="chip live">Open</span>' + (last === a.name ? '<span class="chip last">Last opened</span>' : '') : '<span class="chip">Link coming soon</span>'}
         </div>`;
+      if (a.links) return `<div class="tile" style="--a:${esc(a.accent || '#DF81FF')}">${inner}</div>`;
       return a.url
         ? `<a class="tile" href="${esc(a.back ? a.url + (a.url.includes('?') ? '&' : '?') + 'from=cco' : a.url)}" data-i="${i}" style="--a:${esc(a.accent || '#DF81FF')}">${inner}</a>`
         : `<div class="tile soon" aria-disabled="true" style="--a:${esc(a.accent || '#DF81FF')}">${inner}</div>`;
@@ -342,7 +348,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
         else { const p = img.parentElement; p.textContent = p.dataset.ini; }
       });
     });
-    $('#grid').onclick = e => { const t = e.target.closest('a.tile'); if (t) store.set(LAST_APP, APPS[+t.dataset.i].name); };
+    $('#grid').onclick = e => { const t = e.target.closest('a.tile, a.lbtn'); if (t) store.set(LAST_APP, APPS[+t.dataset.i].name); };
   }
 
   $('#signout').onclick = () => auth.signOut();
