@@ -45,9 +45,10 @@ window.CITY_CLUB_APPS = [
 
 // Josh's Desk (PA board, pa/): ONLY these people can open it (Joshua, 2026-12-03). They sign in with Google using
 // this exact email. Anyone else, owners included, does not see the tile. Must match paTeam() in the Firestore rules.
-window.PA_EMAILS = ['josh@boasouthafrica.com', 'faaria@boasouthafrica.com', 'jacques@boasouthafrica.com', 'theresa@boasouthafrica.com'];
+window.PA_EMAILS = ['josh@thehappyhomeza.com', 'josh@boasouthafrica.com', 'faaria@boasouthafrica.com', 'jacques@boasouthafrica.com', 'theresa@boasouthafrica.com'];
 // Of those, who runs the board (can edit or delete any task). Must match paBoss() in the Firestore rules.
-window.PA_OWNER_EMAILS = ['josh@boasouthafrica.com'];
+window.PA_OWNER_EMAILS = ['josh@thehappyhomeza.com', 'josh@boasouthafrica.com'];
+// (josh@thehappyhomeza.com is an owner, so the rules already let him in through the office catch-all, PIN login included.)
 // The task types in the Type list.
 window.PA_CATEGORIES = ['Lease', 'Traffic fine', 'Property rates', 'Meeting', 'Payment', 'Municipal', 'Insurance', 'Other'];
 // Claude on the PA board: reads invoice photos and PDFs and answers questions about a task.

@@ -215,7 +215,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
   const PIN_EMAILS = (window.PIN_EMAILS || window.ALLOWED_EMAILS || []).map(low);
   // Josh's Desk (PA board): only these people see the PA tile, signed in with Google (config.js PA_EMAILS).
   const PA_PEOPLE = (window.PA_EMAILS || []).map(low);
-  const paOk = user => !!user && PA_PEOPLE.includes(low(user.email)) && user.emailVerified === true;
+  const paOk = user => !!user && PA_PEOPLE.includes(low(user.email)) && (user.emailVerified === true || OWNERS.includes(low(user.email)));
   const DEFAULTS = {};
   Object.entries(window.DEFAULT_ACCESS || {}).forEach(([k, v]) => { DEFAULTS[low(k)] = v; });
   const APPS = window.CITY_CLUB_APPS || [];
