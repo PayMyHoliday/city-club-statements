@@ -325,7 +325,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
   const PA_BOSS = (window.PA_OWNER_EMAILS || []).map(low);
   async function whoAmI(user) {
     const em = low(user.email);
-    if (!PA_PEOPLE.includes(em) || !user.emailVerified) return null;
+    if (!PA_PEOPLE.includes(em) || !(user.emailVerified || (window.OWNER_EMAILS || []).map(low).includes(em))) return null;
     let name = '';
     try { const d = await db.collection('access').doc(em).get(); if (d.exists) name = d.data().name || ''; } catch (x) { /* fine */ }
     name = (name || user.displayName || em.split('@')[0]).split(' ')[0];
