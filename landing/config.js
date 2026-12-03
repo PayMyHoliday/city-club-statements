@@ -35,5 +35,7 @@ window.CITY_CLUB_APPS = [
   { id: 'statements', name: 'Owner Statements', tag: 'OS', blurb: 'Hotel owner statements and monthly payouts',          url: 'https://cityclubpayouts.netlify.app', back: true, icon: 'icons/hotel.png', accent: '#DF81FF' },
   { id: 'hotel', name: 'City Club Hotel', tag: 'Hotel', blurb: 'Hotel website (cityclubhotels.co.za)',      url: 'https://cityclubhotels.co.za', accent: '#7C5CFF' },
   { id: 'km', name: 'KM Furniture',    tag: 'KM',    blurb: 'City Club Interiors shop and back office',      url: 'https://cityclubinteriors.co.za', accent: '#F5B544',
-    links: [{ label: 'Admin login', url: 'https://cityclubinteriors.co.za/admin' }, { label: 'Website', url: 'https://cityclubinteriors.co.za' }] }
+    links: [{ label: 'Admin login', url: 'https://cityclubinteriors.co.za/admin' }, { label: 'Website', url: 'https://cityclubinteriors.co.za' }] },
+  { id: 'boa', name: 'BOA Beauty Bar', tag: 'BOA', blurb: 'Partner salons: bookings and staff app',          url: 'https://www.boabeautybar.com', accent: '#E58FA8',
+    links: [{ label: 'Staff app', url: 'https://staff.boasouthafrica.com' }, { label: 'Website', url: 'https://www.boabeautybar.com' }] }
 ];
