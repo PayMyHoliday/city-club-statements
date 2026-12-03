@@ -131,6 +131,8 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
 @media (max-width: 860px) { .extra { grid-template-columns: 1fr 1fr; } }
 .attach { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .attach input { display: none; }
+.quick { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
+.btn.big { padding: 12px 18px; font-size: 15px; }
 .picked { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
 .chip.pay { background: #e6f6ef; color: #12734f; }
 .chip.topay { background: #fff3dc; color: #95600a; }
@@ -218,7 +220,6 @@ table.t tbody tr:hover td { background: var(--panel2); }
     <div><h1 id="h1">Executive PA</h1><p class="lede" id="lede">Admin tasks and mini projects</p></div>
     <div class="tools">
       <input class="in" id="q" type="search" placeholder="Search tasks" aria-label="Search tasks">
-      <select class="in" id="fcat" aria-label="Filter by type"><option value="">All types</option></select>
     </div>
   </div>
   <nav class="views hidden" id="views" aria-label="Views">
@@ -244,7 +245,6 @@ table.t tbody tr:hover td { background: var(--panel2); }
     get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* fine */ } }
   };
-  const OWNERS = (window.OWNER_EMAILS || []).map(low);
   const TEAM_DOMAIN = 'team.cityclubops.co.za';
   const STATUSES = [
     { id: 'todo', name: 'To do', c: 'var(--todo)' },
@@ -320,28 +320,28 @@ table.t tbody tr:hover td { background: var(--panel2); }
   function stamp() { return { updatedAt: new Date().toISOString(), updatedBy: me.email, updatedName: me.name }; }
 
   // ---------- sign in check (same sign-in as the landing page) ----------
+  // Only the people in PA_EMAILS (config.js), signed in with Google so the email is proven.
+  const PA_PEOPLE = (window.PA_EMAILS || []).map(low);
+  const PA_BOSS = (window.PA_OWNER_EMAILS || []).map(low);
   async function whoAmI(user) {
     const em = low(user.email);
-    if (OWNERS.includes(em)) return { email: em, name: (user.displayName || em.split('@')[0]).split(' ')[0], owner: true };
-    try {
-      const d = await db.collection('access').doc(em).get();
-      const a = d.exists ? d.data() : null;
-      if (a && a.active !== false && (a.apps || []).includes('pa')) return { email: em, name: (a.name || user.displayName || em.split('@')[0]).split(' ')[0], owner: false };
-    } catch (x) { /* fall through */ }
-    return null;
+    if (!PA_PEOPLE.includes(em) || !user.emailVerified) return null;
+    let name = '';
+    try { const d = await db.collection('access').doc(em).get(); if (d.exists) name = d.data().name || ''; } catch (x) { /* fine */ }
+    name = (name || user.displayName || em.split('@')[0]).split(' ')[0];
+    return { email: em, name: name.charAt(0).toUpperCase() + name.slice(1), owner: PA_BOSS.includes(em) };
   }
   auth.onAuthStateChanged(async user => {
     if (unsub) { unsub(); unsub = null; }
     if (!user) { location.replace('../'); return; }
     const w = await whoAmI(user);
-    if (!w) { $('#app').innerHTML = '<p class="loading">This board has not been opened for you. Ask the owner to tick Executive PA for you on the Team page.</p>'; return; }
+    if (!w) { $('#app').innerHTML = `<p class="loading">This board is only for ${esc(PA_PEOPLE.join(', '))}. Sign out on the home page and sign in with Google using one of those emails.</p>`; return; }
     me = w;
     seen = store.get(SEEN()) || {};
     $('#who').textContent = me.owner ? `${me.name} · owner` : me.name;
     $('#h1').textContent = me.owner ? 'Executive PA' : `${me.name}'s task board`;
     $('#lede').textContent = me.owner ? 'Drop admin tasks here. Your PA sees them straight away, posts updates and marks them done.'
       : 'New tasks appear here by themselves. Move each one along, post an update, and mark it Done when it is finished.';
-    $('#fcat').innerHTML = '<option value="">All types</option>' + CATS.map(c => `<option>${esc(c)}</option>`).join('');
     shell();
     $('#views').classList.remove('hidden');
     $('#views').onclick = e => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); };
@@ -358,6 +358,10 @@ table.t tbody tr:hover td { background: var(--panel2); }
   // ---------- page ----------
   function shell() {
     $('#app').innerHTML = `
+      <div class="row quick">
+        <label class="btn primary attach big">Upload invoice or payment<input type="file" id="b-files" accept="image/*,application/pdf" multiple></label>
+        <span class="busy" id="b-msg">${payMsg ? esc(payMsg) : 'Take a photo or pick a PDF. ' + (AI ? 'Claude reads it, fills in the amount, who to pay and the due date, and it lands in To do.' : 'It lands in To do.')}</span>
+      </div>
       <form class="add" id="add" novalidate>
         <input class="in" id="a-title" maxlength="140" placeholder="${me.owner ? 'New task, e.g. Pay rates for Unit 819' : 'Add a task, or just attach an invoice'}" aria-label="Task">
         <select class="in" id="a-cat" aria-label="Type">${CATS.map(c => `<option>${esc(c)}</option>`).join('')}</select>
@@ -411,12 +415,12 @@ table.t tbody tr:hover td { background: var(--panel2); }
       }
       btn.disabled = false;
     };
-    $('#q').oninput = draw; $('#fcat').onchange = draw;
+    $('#q').oninput = draw;
   }
 
   function filtered() {
-    const q = low($('#q').value.trim()), c = $('#fcat').value;
-    return tasks.filter(t => (!c || t.cat === c) && (!q || low([t.title, t.notes, t.cat, ...(t.updates || []).map(u => u.text)].join(' ')).includes(q)));
+    const q = low($('#q').value.trim());
+    return tasks.filter(t => (!q || low([t.title, t.notes, t.cat, ...(t.updates || []).map(u => u.text)].join(' ')).includes(q)));
   }
   function sortTasks(list, st) {
     if (st === 'done') return list.sort((a, b) => String(b.doneAt || b.updatedAt).localeCompare(String(a.doneAt || a.updatedAt)));
@@ -841,6 +845,31 @@ table.t tbody tr:hover td { background: var(--panel2); }
     render();
   }
   function render() { draw(); if (view === 'pay') drawPay(); if (view === 'recap') drawRecap(); }
+  // Payments page: upload an invoice straight from here (same as attaching one on the Board).
+  document.addEventListener('change', e => { if (e.target && (e.target.id === 'p-files' || e.target.id === 'b-files')) quickInvoice([...e.target.files], e.target); });
+  let payMsg = '';
+  async function quickInvoice(files, input) {
+    if (!files.length) return;
+    const msg = () => ({ set textContent(v) { payMsg = v; ['#p-msg', '#b-msg'].forEach(k => { const el = $(k); if (el) el.textContent = v; }); } });
+    const now = new Date().toISOString();
+    let n = 0;
+    for (const f of files) {
+      msg().textContent = 'Uploading ' + f.name + '…';
+      try {
+        const ref = await col.add({
+          title: NEW_TITLE, notes: '', cat: CATS.includes('Payment') ? 'Payment' : CATS[0], due: '', urgent: false, status: 'todo',
+          createdAt: now, createdBy: me.email, createdName: me.name, amount: 0, payee: '', place: '', paidOn: '', payRef: '', files: 0,
+          updates: [entry('', { kind: 'created' })], ...stamp()
+        });
+        markSeen({ id: ref.id, updatedAt: now });
+        const id = await upload(ref.id, f);
+        n++;
+        if (AI && id) autoRead(ref.id, id);
+      } catch (x) { alert('Could not add ' + f.name + ': ' + (x.code || x.message)); }
+    }
+    if (input) input.value = '';
+    msg().textContent = n ? `${pl(n, 'invoice')} added${AI ? '. Claude is reading ' + (n === 1 ? 'it' : 'them') + ' now' : ''}.` : '';
+  }
   function download(name, rows) {
     const csv = rows.map(r => r.map(c => { const v = String(c == null ? '' : c); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -867,6 +896,10 @@ table.t tbody tr:hover td { background: var(--panel2); }
     const shown = (payMonth ? yearPaid.filter(t => t.paidOn.slice(0, 7) === payMonth) : yearPaid).sort((a, b) => b.paidOn.localeCompare(a.paidOn));
     const overdue = owed.filter(t => t.due && dayDiff(t.due) < 0);
     $('#v-pay').innerHTML = `
+      <div class="row" style="margin:0 0 14px;gap:10px;flex-wrap:wrap;align-items:center">
+        <label class="btn primary attach big">Upload invoice or payment<input type="file" id="p-files" accept="image/*,application/pdf" multiple></label>
+        <span class="busy" id="p-msg">${payMsg ? esc(payMsg) : AI ? 'Claude reads it and adds it to Still to pay. Mark the task Done once it is paid.' : 'It is added as a task under Still to pay.'}</span>
+      </div>
       <div class="cards">
         <div class="stat"><p class="k">Paid this month</p><p class="v">${esc(money0(sum(inM(thisM))))}</p><p class="s">${pl(inM(thisM).length, 'payment')} in ${esc(monthName(thisM))}</p></div>
         <div class="stat"><p class="k">Paid last month</p><p class="v">${esc(money0(sum(inM(lastM))))}</p><p class="s">${pl(inM(lastM).length, 'payment')} in ${esc(monthName(lastM))}</p></div>
@@ -925,7 +958,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
     const added = tasks.filter(t => inMonth(t.createdAt));
     const openEnd = tasks.filter(t => t.createdAt && new Date(t.createdAt) < end && !(t.status === 'done' && t.doneAt && new Date(t.doneAt) < end));
     const lateEnd = openEnd.filter(t => t.due && new Date(t.due + 'T00:00:00') < (end < new Date() ? end : today()));
-    const ups = tasks.flatMap(t => (t.updates || []).filter(u => u.text && !u.kind && inMonth(u.at) && !OWNERS.includes(low(u.by))));
+    const ups = tasks.flatMap(t => (t.updates || []).filter(u => u.text && !u.kind && inMonth(u.at) && !PA_BOSS.includes(low(u.by))));
     const files = tasks.reduce((a, t) => a + (t.updates || []).filter(u => u.kind === 'file' && inMonth(u.at)).length, 0);
     const days = done.map(t => Math.max(0, (new Date(t.doneAt) - new Date(t.createdAt)) / 864e5));
     const avg = days.length ? days.reduce((a, b) => a + b, 0) / days.length : 0;

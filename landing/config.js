@@ -43,7 +43,12 @@ window.CITY_CLUB_APPS = [
     links: [{ label: 'Staff app', url: 'https://staff.boasouthafrica.com' }, { label: 'Website', url: 'https://www.boabeautybar.com' }] }
 ];
 
-// Executive PA board (pa/): the task types in the Type list. Tick "Executive PA" for your PA on the Team page.
+// Executive PA board (pa/): ONLY these people can open it (Joshua, 2026-12-03). They sign in with Google using
+// this exact email. Anyone else, owners included, does not see the tile. Must match paTeam() in the Firestore rules.
+window.PA_EMAILS = ['josh@boasouthafrica.com', 'faaria@boasouthafrica.com', 'jacques@boasouthafrica.com', 'theresa@boasouthafrica.com'];
+// Of those, who runs the board (can edit or delete any task). Must match paBoss() in the Firestore rules.
+window.PA_OWNER_EMAILS = ['josh@boasouthafrica.com'];
+// The task types in the Type list.
 window.PA_CATEGORIES = ['Lease', 'Traffic fine', 'Property rates', 'Meeting', 'Payment', 'Municipal', 'Insurance', 'Other'];
 // Claude on the PA board: reads invoice photos and PDFs and answers questions about a task.
 // Needs ANTHROPIC_API_KEY set in Netlify (project citycluboperations). Set to false to hide it.

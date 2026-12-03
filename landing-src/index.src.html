@@ -213,6 +213,9 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
   const low = e => String(e || '').toLowerCase();
   const OWNERS = (window.OWNER_EMAILS || []).map(low);
   const PIN_EMAILS = (window.PIN_EMAILS || window.ALLOWED_EMAILS || []).map(low);
+  // Executive PA board: only these people see the PA tile, signed in with Google (config.js PA_EMAILS).
+  const PA_PEOPLE = (window.PA_EMAILS || []).map(low);
+  const paOk = user => !!user && PA_PEOPLE.includes(low(user.email)) && user.emailVerified === true;
   const DEFAULTS = {};
   Object.entries(window.DEFAULT_ACCESS || {}).forEach(([k, v]) => { DEFAULTS[low(k)] = v; });
   const APPS = window.CITY_CLUB_APPS || [];
@@ -330,7 +333,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     else $('#avatar').textContent = (name || '?').charAt(0);
     const abs = (path, url) => new URL(path, new URL(url, location.href)).href;
     const iconFor = a => a.icon || (a.url ? abs('/favicon.png', a.url) : '');
-    const mine = APPS.map((a, i) => [a, i]).filter(([a]) => acc.owner || (acc.apps || []).includes(a.id));
+    const mine = APPS.map((a, i) => [a, i]).filter(([a]) => a.id === 'pa' && PA_PEOPLE.length ? paOk(user) : acc.owner || (acc.apps || []).includes(a.id));
     $('#homesub').textContent = mine.length ? 'Pick a business to open it. Each one has its own sign-in.' : 'No businesses have been opened for you yet. Ask the owner to tick them on the Team page.';
     $('#teambtn').classList.toggle('hidden', !acc.owner);
     renderWord(user);
@@ -407,15 +410,19 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     const em = low(user.email);
     if (!em) return null;
     if (OWNERS.includes(em)) return { owner: true };
+    // the PA team gets in with just the PA tile (plus anything ticked for them on the Team page)
+    const paOnly = paOk(user) ? ['pa'] : null;
     const code = em.endsWith('@' + TEAM_DOMAIN);
     try {
       const d = await db.collection('access').doc(em).get();
       if (d.exists) {
         const a = d.data() || {};
-        return a.active === false ? null : { apps: Array.isArray(a.apps) ? a.apps : [], name: a.name || '', code };
+        if (a.active === false) return paOnly ? { apps: paOnly, code } : null;
+        return { apps: [...(Array.isArray(a.apps) ? a.apps : []), ...(paOnly || [])], name: a.name || '', code };
       }
     } catch (x) { /* rules not published yet, or offline: fall back to config */ }
-    return DEFAULTS[em] ? { apps: DEFAULTS[em], code } : null;
+    if (DEFAULTS[em] || paOnly) return { apps: [...(DEFAULTS[em] || []), ...(paOnly || [])], code };
+    return null;
   }
 
   let seq = 0;
@@ -465,7 +472,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     Object.entries(DEFAULTS).forEach(([em, apps]) => { if (!byEmail[em]) byEmail[em] = { email: em, name: em.split('@')[0], kind: 'google', apps, active: true, saved: false }; });
     people = Object.values(byEmail).sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email)));
   }
-  const ticks = on => APPS.map(a => `<label class="tick"><input type="checkbox" data-app="${esc(a.id)}" ${on.includes(a.id) ? 'checked' : ''}>${esc(a.name)}</label>`).join('');
+  const ticks = on => APPS.filter(a => !(a.id === 'pa' && PA_PEOPLE.length)).map(a => `<label class="tick"><input type="checkbox" data-app="${esc(a.id)}" ${on.includes(a.id) ? 'checked' : ''}>${esc(a.name)}</label>`).join('');
   function drawTeam() {
     const list = people.length ? people.map((p, i) => `
       <div class="person ${p.active === false ? 'off' : ''}" data-i="${i}">
