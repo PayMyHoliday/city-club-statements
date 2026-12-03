@@ -145,6 +145,23 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
 .file .rm { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(22,21,26,.65); color: #fff; cursor: pointer; font-size: 14px; line-height: 1; }
 .payf { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
 .payf .lab { margin: 0 0 4px; }
+/* Claude helper */
+.ai { margin-top: 14px; border: 1px solid #e3d3f3; background: linear-gradient(180deg, #fbf7fe, #fff); border-radius: 14px; padding: 12px; }
+.ai h4 { margin: 0 0 8px; font-size: 13px; display: flex; align-items: center; gap: 6px; color: #6e2a96; }
+.ai h4 svg { flex: none; }
+.ai .btn.go { background: #6e2a96; color: #fff; border-color: #6e2a96; }
+.ai .btn.go:hover { background: #5a1f7c; }
+.ai-out { margin-top: 10px; font-size: 14px; }
+.ai-out dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 8px 0; }
+.ai-out dt { color: var(--muted); font-size: 12.5px; }
+.ai-out dd { margin: 0; overflow-wrap: anywhere; }
+.ai-out ul { margin: 6px 0; padding-left: 18px; }
+.ai-out li { margin: 2px 0; }
+.warn { color: #95600a; }
+.ai-ask { display: flex; gap: 8px; margin-top: 10px; }
+.ai-ask .in { flex: 1; padding: 8px 12px; font-size: 14px; }
+.ai-ans { white-space: pre-wrap; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 8px; font-size: 14px; }
+.busy { color: var(--muted); font-size: 13px; }
 
 /* Payments + recap */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin: 0 0 16px; }
@@ -249,6 +266,10 @@ table.t tbody tr:hover td { background: var(--panel2); }
   const col = db.collection('patasks');
   const fcol = db.collection('pafiles');   // invoice photos and PDFs, split into parts
   const rcol = db.collection('parecap');   // the written summary for each month, by YYYY-MM
+  // Claude helper: reads invoices and answers questions (Netlify function landing/netlify/functions/pa-claude.mjs)
+  const AI = window.PA_CLAUDE !== false;
+  const AI_URL = '/.netlify/functions/pa-claude';
+  const SPARK = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z"/></svg>';
 
   let me = { email: '', name: '', owner: false };
   let tasks = [], open = null, tab = 'todo', showOld = false, unsub = null;
@@ -338,7 +359,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
   function shell() {
     $('#app').innerHTML = `
       <form class="add" id="add" novalidate>
-        <input class="in" id="a-title" maxlength="140" placeholder="${me.owner ? 'New task, e.g. Pay rates for Unit 819' : 'Add a task you are working on'}" aria-label="Task">
+        <input class="in" id="a-title" maxlength="140" placeholder="${me.owner ? 'New task, e.g. Pay rates for Unit 819' : 'Add a task, or just attach an invoice'}" aria-label="Task">
         <select class="in" id="a-cat" aria-label="Type">${CATS.map(c => `<option>${esc(c)}</option>`).join('')}</select>
         <input class="in" id="a-due" type="date" aria-label="Due date">
         <label class="urgent"><input type="checkbox" id="a-urg"> Urgent</label>
@@ -349,7 +370,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
           <input class="in" id="a-payee" maxlength="80" list="payees" placeholder="Pay to, e.g. City of Cape Town" aria-label="Pay to">
           <input class="in" id="a-place" maxlength="80" list="places" placeholder="Property or unit (optional)" aria-label="Property or unit">
           <label class="btn attach">Attach invoice<input type="file" id="a-files" accept="image/*,application/pdf" multiple></label>
-          <div class="picked" id="a-picked"></div>
+          <div class="picked" id="a-picked">${AI ? 'Attach an invoice and Claude reads it and fills in the amount, who to pay, due date and reference. The task name can stay empty.' : ''}</div>
         </div>
       </form>
       <datalist id="payees"></datalist><datalist id="places"></datalist>
@@ -361,7 +382,8 @@ table.t tbody tr:hover td { background: var(--panel2); }
     $('#a-files').onchange = () => { const f = [...$('#a-files').files]; $('#a-picked').textContent = f.length ? 'Will attach: ' + f.map(x => x.name).join(', ') : ''; };
     $('#add').onsubmit = async e => {
       e.preventDefault();
-      const t = title.value.trim();
+      const files = [...$('#a-files').files];
+      const t = title.value.trim() || (files.length ? NEW_TITLE : '');
       if (!t) { title.focus(); return; }
       const btn = $('#a-go'); btn.disabled = true;
       const now = new Date().toISOString();
@@ -371,7 +393,6 @@ table.t tbody tr:hover td { background: var(--panel2); }
         amount: num($('#a-amt').value), payee: $('#a-payee').value.trim(), place: $('#a-place').value.trim(), paidOn: '', payRef: '', files: 0,
         updates: [entry('', { kind: 'created' })], ...stamp()
       };
-      const files = [...$('#a-files').files];
       let ref = null;
       try {
         ref = await col.add(doc);
@@ -383,8 +404,10 @@ table.t tbody tr:hover td { background: var(--panel2); }
       } catch (x) { alert('Could not add the task: ' + (x.code || x.message)); }
       if (ref && files.length) {
         btn.textContent = 'Uploading…';
-        for (const f of files) { try { await upload(ref.id, f); } catch (x) { alert('Could not attach ' + f.name + ': ' + (x.code || x.message)); } }
+        let first = '';
+        for (const f of files) { try { const id = await upload(ref.id, f); first = first || id; } catch (x) { alert('Could not attach ' + f.name + ': ' + (x.code || x.message)); } }
         btn.textContent = 'Add task';
+        if (AI && first) autoRead(ref.id, first);
       }
       btn.disabled = false;
     };
@@ -528,6 +551,13 @@ table.t tbody tr:hover td { background: var(--panel2); }
         <span class="lab">Invoices and files</span>
         <div class="files" id="d-files"><p class="empty" style="padding:0">${t.files ? 'Loading files…' : 'No files yet.'}</p></div>
         <div class="row" style="margin-top:8px"><label class="btn attach">Add photo or PDF<input type="file" id="d-add" accept="image/*,application/pdf" multiple></label><span class="err" id="f-err" role="alert"></span></div>
+        ${AI ? `<section class="ai" aria-label="Claude">
+          <h4>${SPARK} Claude</h4>
+          <div class="row">${t.files ? '<button class="btn go" type="button" id="ai-read">Read the invoice</button>' : '<span class="busy">Attach an invoice and Claude can read it for you.</span>'}</div>
+          <div class="ai-out" id="ai-out"></div>
+          <form class="ai-ask" id="ai-ask"><input class="in" id="ai-q" maxlength="500" placeholder="Ask about this task, e.g. Which reference do I pay with?" aria-label="Ask Claude about this task"><button class="btn" type="submit" id="ai-go">Ask</button></form>
+          <div id="ai-ans"></div>
+        </section>` : ''}
         <span class="lab">Payment</span>
         <div class="payf" id="d-pay">
           <div><label class="lab" for="p-amt">Amount (R)</label><input class="in" id="p-amt" inputmode="decimal" placeholder="0.00" value="${num(t.amount) ? esc(num(t.amount).toFixed(2)) : ''}"></div>
@@ -574,6 +604,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
       }
     };
     drawFiles(t);
+    if (AI) wireAi(t, canEdit);
     $('#d-x').onclick = closeDrawer;
     if ($('#d-edit')) $('#d-edit').onclick = () => { editing = true; drawDrawer(t); };
     $('#d-st').onclick = e => { const b = e.target.closest('[data-st]'); if (b && b.dataset.st !== t.status) setStatus(t, b.dataset.st); };
@@ -625,8 +656,10 @@ table.t tbody tr:hover td { background: var(--panel2); }
     for (let i = 0; i < n; i++) await ref.collection('parts').doc(String(i)).set({ d: data.slice(i * PART, (i + 1) * PART), by: me.email });
     await ref.set({ taskId, name: sh.name, type: sh.type, size: sh.blob.size, parts: n, thumb: sh.thumb, at: new Date().toISOString(), by: me.email, byName: me.name });
     delete fileCache[taskId];
+    const fileId = ref.id;
     await col.doc(taskId).update({ files: firebase.firestore.FieldValue.increment(1), updates: firebase.firestore.FieldValue.arrayUnion(entry(sh.name, { kind: 'file' })), ...stamp() });
     markSeen({ id: taskId, updatedAt: new Date().toISOString() });
+    return fileId;
   }
   async function filesFor(taskId) {
     if (!fileCache[taskId]) {
@@ -678,6 +711,121 @@ table.t tbody tr:hover td { background: var(--panel2); }
       delete fileCache[t.id];
       await col.doc(t.id).update({ files: firebase.firestore.FieldValue.increment(-1), ...stamp() });
     } catch (x) { alert('Could not remove it: ' + (x.code || x.message)); }
+  }
+
+  // ---------- Claude helper ----------
+  const NEW_TITLE = 'New invoice (Claude is reading it)';
+  const aiState = {};   // per task: { read, readErr, answer, askErr, busy }
+  async function aiCall(body) {
+    const tok = await auth.currentUser.getIdToken();
+    const r = await fetch(AI_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: JSON.stringify(body) });
+    let j = {}; try { j = await r.json(); } catch (x) { /* not json */ }
+    if (!r.ok) throw new Error(j.error || `The Claude helper is not available (${r.status}).`);
+    return j;
+  }
+  async function latestFile(taskId) {
+    delete fileCache[taskId];
+    const l = await filesFor(taskId);
+    return l.slice().reverse().find(f => /^image\/|application\/pdf/.test(f.type));
+  }
+  // compare what Claude read with the board: same reference or same payee and amount on another task
+  function dupes(t, d) {
+    const norm = v => low(v).replace(/\s/g, '');
+    const inv = norm(d.invoice_number);   // an account number repeats every month, an invoice number should not
+    return tasks.filter(o => o.id !== t.id && ((inv.length > 2 && (norm(o.payRef) === inv || norm(o.notes).includes(inv)))
+      || (d.amount_due && num(o.amount) === Math.round(d.amount_due * 100) / 100 && d.pay_to && low(o.payee) === low(d.pay_to))));
+  }
+  function changesFrom(t, d, canEdit, onlyEmpty) {
+    const ch = {};
+    const put = (k, v) => { if (v !== '' && v != null && String(v) !== String(t[k] == null ? '' : t[k]) && (!onlyEmpty || !t[k] || t.title === NEW_TITLE && k === 'title')) ch[k] = v; };
+    if (d.amount_due) put('amount', Math.round(d.amount_due * 100) / 100);
+    put('payee', (d.pay_to || '').slice(0, 80));
+    put('place', (d.property_or_unit || '').slice(0, 80));
+    put('payRef', (d.payment_reference || d.invoice_number || '').slice(0, 80));
+    if (canEdit) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d.due_date || '')) put('due', d.due_date);
+      if (d.suggested_title && d.suggested_title !== t.title && (t.title === NEW_TITLE || !onlyEmpty)) ch.title = d.suggested_title.slice(0, 140);
+      if (CATS.includes(d.suggested_type) && d.suggested_type !== t.cat && (!onlyEmpty || t.title === NEW_TITLE)) ch.cat = d.suggested_type;
+      const add = [d.summary, d.invoice_number ? 'Invoice no. ' + d.invoice_number : '', d.bank_details ? 'Bank details: ' + d.bank_details : ''].filter(x => x && !String(t.notes || '').includes(x)).join('\n');
+      if (add) ch.notes = (t.notes ? t.notes + '\n\n' : '') + add;
+    }
+    return ch;
+  }
+  async function applyRead(t, d, canEdit, onlyEmpty) {
+    const ch = changesFrom(t, d, canEdit, onlyEmpty);
+    if (!Object.keys(ch).length) return false;
+    Object.assign(ch, stamp(), { updates: firebase.firestore.FieldValue.arrayUnion(entry('filled in the details from the invoice with Claude', { kind: 'pay' })) });
+    await col.doc(t.id).update(ch);
+    markSeen({ id: t.id, updatedAt: ch.updatedAt });
+    return true;
+  }
+  // after adding a task with an invoice: read it and fill in what is still empty
+  async function autoRead(taskId, fileId) {
+    aiState[taskId] = { ...(aiState[taskId] || {}), busy: 'read' };
+    try {
+      const r = await aiCall({ action: 'read', fileId, types: CATS });
+      aiState[taskId] = { read: r };
+      const t = tasks.find(x => x.id === taskId);
+      if (t) await applyRead(t, r.details, true, true);
+    } catch (x) {
+      aiState[taskId] = { readErr: x.message };
+      const t = tasks.find(x => x.id === taskId);
+      if (t && t.title === NEW_TITLE) col.doc(taskId).update({ title: 'New invoice', ...stamp() }).catch(() => {});
+    }
+    if (open === taskId) { const t = tasks.find(x => x.id === taskId); if (t) drawDrawer(t); }
+  }
+  function aiOut(t, canEdit) {
+    const st = aiState[t.id] || {};
+    if (st.busy === 'read') return '<p class="busy">Claude is reading the invoice…</p>';
+    if (st.readErr) return `<p class="err">${esc(st.readErr)}</p>`;
+    if (!st.read) return '';
+    const d = st.read.details, dd = dupes(t, d);
+    const rows = [['What it is', d.document_kind], ['Pay to', d.pay_to], ['Amount', d.amount_due ? money(d.amount_due) + (d.currency && !/zar|rand|^r$/i.test(d.currency) ? ' ' + d.currency : '') : ''], ['Due', d.due_date ? fmtDay(d.due_date) + (dayDiff(d.due_date) < 0 ? ' (overdue)' : '') : ''],
+      ['Reference', d.payment_reference], ['Invoice no.', d.invoice_number], ['Property', d.property_or_unit], ['Bank details', d.bank_details]].filter(r => r[1]);
+    const checks = [...(d.checks || []), ...dd.map(o => `This may be the same invoice as "${o.title}" (${stName(o.status)}${isPaid(o) ? ', paid ' + fmtDay(o.paidOn) : ''}).`)];
+    if (num(t.amount) && d.amount_due && Math.abs(num(t.amount) - d.amount_due) > 0.009) checks.push(`The task says ${money(t.amount)}, the invoice says ${money(d.amount_due)}.`);
+    if (!d.is_payable) checks.push('Claude does not think this asks for a payment.');
+    const ch = changesFrom(t, d, canEdit, false);
+    return `<p style="margin:0">${esc(d.summary)}</p>
+      <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+      ${checks.length ? `<b class="warn">Check before paying</b><ul>${checks.map(c => `<li class="warn">${esc(c)}</li>`).join('')}</ul>` : ''}
+      <div class="row">${Object.keys(ch).length ? '<button class="btn primary" type="button" id="ai-use">Use these details</button>' : ''}<span class="fine" style="margin:0">Read from ${esc(st.read.file)}. Claude can make mistakes, so check the amount and reference.</span></div>`;
+  }
+  function wireAi(t, canEdit) {
+    const st = aiState[t.id] || {};
+    $('#ai-out').innerHTML = aiOut(t, canEdit);
+    $('#ai-ans').innerHTML = st.busy === 'ask' ? '<p class="busy">Claude is thinking…</p>' : st.askErr ? `<p class="err">${esc(st.askErr)}</p>`
+      : st.answer ? `<div class="ai-ans">${esc(st.answer.a)}</div><div class="row" style="margin-top:6px"><button class="btn" type="button" id="ai-post">Post as an update</button></div>` : '';
+    const redraw = () => { if (open === t.id) { const x = tasks.find(y => y.id === t.id); if (x) drawDrawer(x); } };
+    if ($('#ai-read')) $('#ai-read').onclick = async () => {
+      aiState[t.id] = { ...st, busy: 'read', readErr: '' }; redraw();
+      try {
+        const f = await latestFile(t.id);
+        if (!f) throw new Error('No photo or PDF on this task yet.');
+        aiState[t.id] = { ...aiState[t.id], busy: '', read: await aiCall({ action: 'read', fileId: f.id, types: CATS }) };
+      } catch (x) { aiState[t.id] = { ...aiState[t.id], busy: '', readErr: x.message }; }
+      redraw();
+    };
+    if ($('#ai-use')) $('#ai-use').onclick = async () => {
+      const x = tasks.find(y => y.id === t.id) || t;
+      try { await applyRead(x, aiState[t.id].read.details, canEdit, false); aiState[t.id] = { ...aiState[t.id], read: null }; }
+      catch (e) { aiState[t.id] = { ...aiState[t.id], readErr: 'Not saved: ' + (e.code || e.message) }; }
+      redraw();
+    };
+    $('#ai-ask').onsubmit = async e => {
+      e.preventDefault();
+      const q = $('#ai-q').value.trim(); if (!q) { $('#ai-q').focus(); return; }
+      aiState[t.id] = { ...(aiState[t.id] || {}), busy: 'ask', askErr: '' }; redraw();
+      try { const r = await aiCall({ action: 'ask', taskId: t.id, question: q }); aiState[t.id] = { ...aiState[t.id], busy: '', answer: { q, a: r.answer } }; }
+      catch (x) { aiState[t.id] = { ...aiState[t.id], busy: '', askErr: x.message }; }
+      redraw();
+    };
+    if ($('#ai-post')) $('#ai-post').onclick = async () => {
+      const a = aiState[t.id].answer;
+      try { await col.doc(t.id).update({ updates: firebase.firestore.FieldValue.arrayUnion(entry(`Asked Claude: ${a.q}\nClaude: ${a.a}`)), ...stamp() }); aiState[t.id] = { ...aiState[t.id], answer: null }; }
+      catch (x) { aiState[t.id] = { ...aiState[t.id], askErr: 'Not posted: ' + (x.code || x.message) }; }
+      redraw();
+    };
   }
 
   // ---------- views ----------
