@@ -110,6 +110,17 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
 .lbtn:focus-visible { outline: 3px solid var(--orchid); outline-offset: 2px; }
 .tile.soon { cursor: default; box-shadow: none; background: #fbfbfd; border-style: dashed; }
 .tile.soon .pic { filter: grayscale(.6); opacity: .75; }
+/* Word of the day (shown to WORD_EMAILS only) */
+.wod { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.4fr) auto; gap: 14px 28px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 20px 24px; box-shadow: var(--shadow); margin: 18px 0 26px; }
+.wod-k { font-size: 12px; font-weight: 600; color: var(--orchid); margin: 0 0 2px; }
+.wod-w { font: 700 clamp(30px, 4vw, 40px)/1.1 'Playfair Display', Georgia, serif; letter-spacing: -.5px; margin: 0; overflow-wrap: anywhere; }
+.wod-m { font-size: 14px; color: var(--muted); margin: 4px 0 0; }
+.wod-m b { color: var(--orchid); font-weight: 600; }
+.wod-d { margin: 0; font-size: 16px; }
+.wod-e { margin: 6px 0 0; color: var(--muted); font-size: 14px; font-style: italic; }
+.wod-go { text-decoration: none; white-space: nowrap; background: var(--ink); color: #fff; padding: 11px 18px; font-size: 14px; }
+.wod-go:hover { background: #000; }
+@media (max-width: 760px) { .wod { grid-template-columns: 1fr; padding: 18px; } .wod-go { justify-self: start; } }
 .foot { margin-top: 36px; color: #9a97a6; font-size: 12px; text-align: center; }
 @media (max-width: 560px) {
   .grid { grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -177,6 +188,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
   </header></div>
   <div class="wrap">
   <h2 class="hello" id="hello">Welcome back</h2>
+  <section class="wod hidden" id="wod" aria-label="Word of the day"></section>
   <p class="sub" id="homesub">Pick a business to open it. Each one has its own sign-in.</p>
   <nav class="grid" id="grid" aria-label="City Club businesses"></nav>
   <section id="team" class="hidden" aria-labelledby="team-title"></section>
@@ -185,6 +197,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
 </div>
 
 <script src="config.js"></script>
+<script src="word/words.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@12.19.0/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@12.19.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@12.19.0/firebase-firestore-compat.js"></script>
@@ -319,6 +332,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     const mine = APPS.map((a, i) => [a, i]).filter(([a]) => acc.owner || (acc.apps || []).includes(a.id));
     $('#homesub').textContent = mine.length ? 'Pick a business to open it. Each one has its own sign-in.' : 'No businesses have been opened for you yet. Ask the owner to tick them on the Team page.';
     $('#teambtn').classList.toggle('hidden', !acc.owner);
+    renderWord(user);
     $('#grid').innerHTML = mine.map(([a, i]) => {
       const ini = esc(a.tag || a.name.slice(0, 2));
       const ic = iconFor(a);
@@ -349,6 +363,19 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
       });
     });
     $('#grid').onclick = e => { const t = e.target.closest('a.tile, a.lbtn'); if (t) store.set(LAST_APP, APPS[+t.dataset.i].name); };
+  }
+
+  // Word of the day card: only for the people listed in WORD_EMAILS (config.js).
+  function renderWord(user) {
+    const box = $('#wod'), on = !!window.WOD && (window.WORD_EMAILS || []).map(low).includes(low(user.email));
+    box.dataset.on = on ? '1' : '';
+    box.classList.toggle('hidden', !on);
+    if (!on) { box.innerHTML = ''; return; }
+    const [w, p, pos, def, ex] = WOD.wordFor(WOD.todayIdx());
+    box.innerHTML = `
+      <div><p class="wod-k">Word of the day</p><p class="wod-w">${esc(w)}</p><p class="wod-m"><b>${esc(p)}</b> · ${esc(pos)}</p></div>
+      <div><p class="wod-d">${esc(def)}</p><p class="wod-e">“${esc(ex)}”</p></div>
+      <a class="btn wod-go" href="word/">Learn more words →</a>`;
   }
 
   $('#signout').onclick = () => auth.signOut();
@@ -392,7 +419,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
   function closeTeam() {
     teamOpen = false;
     $('#team').classList.add('hidden'); $('#team').innerHTML = '';
-    $('#grid').classList.remove('hidden'); $('#homesub').classList.remove('hidden');
+    $('#grid').classList.remove('hidden'); $('#homesub').classList.remove('hidden'); $('#wod').classList.toggle('hidden', !$('#wod').dataset.on);
     $('#teambtn').textContent = 'Team'; $('#teambtn').setAttribute('aria-expanded', 'false');
     if (homeHello) $('#hello').textContent = homeHello;
   }
@@ -400,7 +427,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
 
   async function openTeam() {
     teamOpen = true;
-    $('#grid').classList.add('hidden'); $('#homesub').classList.add('hidden');
+    $('#grid').classList.add('hidden'); $('#homesub').classList.add('hidden'); $('#wod').classList.add('hidden');
     $('#teambtn').textContent = 'Businesses'; $('#teambtn').setAttribute('aria-expanded', 'true');
     $('#hello').textContent = 'Team access';
     $('#team').classList.remove('hidden');
