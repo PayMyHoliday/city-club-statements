@@ -4,3 +4,8 @@
   publish = "dist/netlify"
   # Skip rebuilding the statements site when only the landing page changed.
   ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ':!landing' ':!landing-src'"
+
+# The Firebase web API key in config.js is public by design (it only names the Firebase project;
+# the database rules protect the data). Joshua approved 2026-12-03 letting only this value through the secret scan.
+[build.environment]
+  SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "AIzaSyBJFtalanOP2bxe4RPz9lGrAFKujINzOEE"
