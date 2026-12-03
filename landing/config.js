@@ -16,6 +16,8 @@ window.OWNER_EMAILS = ['josh@thehappyhomeza.com', 'john@thehappyhomeza.com'];
 // People with an old statements-site PIN (tried in this order when someone types a 4 to 8 digit PIN):
 window.PIN_EMAILS = ['josh@thehappyhomeza.com', 'john@thehappyhomeza.com', 'layla@thehappyhomeza.com'];
 // Tiles for a person who has no Team access entry yet (by tile id). The Team page overrides this.
+// Word of the day card on the home page (and the word/ page link) is shown only to these people.
+window.WORD_EMAILS = ['josh@thehappyhomeza.com'];
 window.DEFAULT_ACCESS = { 'layla@thehappyhomeza.com': ['statements'] };
 
 // 2) The business tiles. To change where a tile goes, edit its url; it goes live when merged to main.
