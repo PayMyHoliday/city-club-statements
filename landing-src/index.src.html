@@ -216,6 +216,9 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
   // Josh's Desk (PA board): only these people see the PA tile, signed in with Google (config.js PA_EMAILS).
   const PA_PEOPLE = (window.PA_EMAILS || []).map(low);
   const paOk = user => !!user && PA_PEOPLE.includes(low(user.email)) && (user.emailVerified === true || OWNERS.includes(low(user.email)));
+  // who may ask for an emailed sign-in link (the Josh's Desk people)
+  const LINK_EMAILS = PA_PEOPLE;
+  const LINK_KEY = 'cco-link-email';
   const DEFAULTS = {};
   Object.entries(window.DEFAULT_ACCESS || {}).forEach(([k, v]) => { DEFAULTS[low(k)] = v; });
   const APPS = window.CITY_CLUB_APPS || [];
@@ -270,7 +273,13 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
         <input id="pin" class="pin" type="password" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PIN or code" aria-label="PIN or team code" style="letter-spacing:3px">
         <button class="btn primary" id="pingo" type="button">Go</button>
       </div>
-      <p class="fine">Team members: type the code you were given. Only people added by the owner can get in.</p>`;
+      <p class="fine">Team members: type the code you were given. Only people added by the owner can get in.</p>
+      ${LINK_EMAILS.length ? `<div class="or" style="margin-top:18px"><span>or get a sign-in link by email</span></div>
+      <div class="pinrow">
+        <input id="mail" class="pin" type="email" autocomplete="email" placeholder="your work email" aria-label="Your email" style="letter-spacing:0;font-size:15px;font-weight:500;text-align:left">
+        <button class="btn primary" id="mailgo" type="button">Send link</button>
+      </div>
+      <p class="fine" id="mailmsg" role="status"></p>` : ''}`;
     const pin = $('#pin'), pingo = $('#pingo');
     let busy = false;
     $('#keep').addEventListener('change', e => { store.set(KEEP, e.target.checked ? '1' : '0'); applyKeep(); });
@@ -300,6 +309,22 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
       busy = false; pingo.disabled = false;
     }
     pingo.onclick = pinSignIn;
+    // Sign-in link by email (Firebase email link), only for the people in PA_EMAILS.
+    if ($('#mailgo')) $('#mailgo').onclick = async () => {
+      const em = low($('#mail').value.trim()), out = $('#mailmsg');
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { out.textContent = 'Type your email address.'; $('#mail').focus(); return; }
+      if (!LINK_EMAILS.includes(em)) { out.textContent = 'That email cannot get a sign-in link. Ask the owner to add you.'; return; }
+      $('#mailgo').disabled = true; out.textContent = 'Sending…';
+      try {
+        await auth.sendSignInLinkToEmail(em, { url: location.origin + location.pathname, handleCodeInApp: true });
+        store.set(LINK_KEY, em);
+        out.textContent = `Sign-in link sent to ${em}. Open it on this device (check spam if it is not there in a minute).`;
+      } catch (x) {
+        const c = (x && x.code) || '';
+        out.textContent = /operation-not-allowed/.test(c) ? 'Email sign-in links are not switched on in Firebase yet.' : authMsg(c);
+      }
+      $('#mailgo').disabled = false;
+    };
     pin.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pinSignIn(); } });
     pin.addEventListener('input', () => {
       const n = codeNorm(pin.value);
@@ -423,6 +448,17 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     } catch (x) { /* rules not published yet, or offline: fall back to config */ }
     if (DEFAULTS[em] || paOnly) return { apps: [...(DEFAULTS[em] || []), ...(paOnly || [])], code };
     return null;
+  }
+
+  // Coming back from an emailed sign-in link: finish signing in.
+  if (typeof auth.isSignInWithEmailLink === 'function' && auth.isSignInWithEmailLink(location.href)) {
+    let em = low(store.get(LINK_KEY));
+    if (!em) em = low(window.prompt('Type your email again to finish signing in') || '');
+    const done = () => { try { history.replaceState(null, '', location.pathname); } catch (x) { /* fine */ } };
+    if (em) auth.signInWithEmailLink(em, location.href).then(() => { store.set(LINK_KEY, ''); done(); }).catch(() => {
+      done(); lockNote = 'That sign-in link has expired or was already used. Ask for a new one below.';
+      const e = $('#err'); if (e) e.textContent = lockNote;
+    });
   }
 
   let seq = 0;
