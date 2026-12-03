@@ -80,6 +80,9 @@ body {
 .who .btn { background: var(--panel); border: 1px solid var(--line); color: var(--ink); padding: 8px 16px; font-size: 13px; }
 .who .btn:hover { background: var(--panel2); }
 .wrap { max-width: 1080px; margin: 0 auto; padding: 8px 16px 48px; }
+.asbar { margin: 22px 0 0; background: #1d1b22; color: #fff; border-radius: 14px; padding: 12px 16px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: 14px; }
+.asbar.hidden { display: none; }
+.asbar .btn { background: #fff; color: #1d1b22; }
 .hello { margin: 36px 0 4px; font-size: clamp(26px, 4.4vw, 36px); line-height: 1.15; font-weight: 700; letter-spacing: -.5px; }
 .sub { color: var(--muted); margin: 0 0 26px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
@@ -187,6 +190,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     <div class="who"><div class="who-text"><b id="who-first"></b><span id="who-name"></span></div><div class="avatar" id="avatar" aria-hidden="true"></div><button class="btn team hidden" id="teambtn" type="button" aria-expanded="false">Team</button><button class="btn" id="signout" type="button">Sign out</button></div>
   </header></div>
   <div class="wrap">
+  <div class="asbar hidden" id="asbar" role="status"></div>
   <h2 class="hello" id="hello">Welcome back</h2>
   <section class="wod hidden" id="wod" aria-label="Word of the day"></section>
   <p class="sub" id="homesub">Pick a business to open it. Each one has its own sign-in.</p>
@@ -473,8 +477,37 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
         : `${user.email || 'That account'} does not have access. Ask the owner to add you on the Team page.`;
       auth.signOut(); return;
     }
+    meUser = user; meAcc = acc; $('#asbar').classList.add('hidden');
     renderHome(user, acc); show('home');
   });
+
+  // ---------- View as (owners): the home page exactly as a team member sees it ----------
+  let meUser = null, meAcc = null;
+  function viewAs(p) {
+    const em = low(p.email);
+    const who = { email: em, displayName: p.name || '', emailVerified: true, photoURL: '' };
+    const pa = paOk(who) ? ['pa'] : [];
+    const acc = p.active === false ? (pa.length ? { apps: pa, name: p.name || '' } : null) : { apps: [...(p.apps || []), ...pa], name: p.name || '', code: p.kind === 'code' };
+    closeTeam();
+    const first = esc((p.name || em).split(' ')[0]);
+    const bar = $('#asbar');
+    bar.innerHTML = `<span>Viewing as <b>${first}</b>. This is exactly what ${first} sees after signing in.</span><button class="btn sm" type="button" id="asback">Back to my view</button>`;
+    bar.classList.remove('hidden');
+    $('#asback').onclick = () => { bar.classList.add('hidden'); renderHome(meUser, meAcc); $('#teambtn').classList.toggle('hidden', !meAcc.owner); openTeam(); };
+    if (!acc) {
+      $('#grid').innerHTML = ''; $('#wod').classList.add('hidden');
+      $('#hello').textContent = 'No access';
+      $('#homesub').textContent = `${first} is paused, so ${first} cannot sign in at all.`;
+    } else {
+      renderHome(who, acc);
+      // Josh's Desk opens in preview mode (read-only, as this person)
+      $('#grid').querySelectorAll('a.tile').forEach(t => { if (APPS[+t.dataset.i].id === 'pa') t.href = 'pa/?as=' + encodeURIComponent(em) + '&name=' + encodeURIComponent(p.name || ''); });
+    }
+    // keep the real owner's name in the top bar so it is clear who is signed in
+    $('#who-first').textContent = friendly(meUser); $('#who-name').textContent = (meUser.email || '') + ' (preview)';
+    $('#teambtn').classList.add('hidden');
+    window.scrollTo(0, 0);
+  }
 
   // ---------- Team page (owners only) ----------
   let people = [], teamOpen = false, homeHello = '';
@@ -515,6 +548,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
         <div><div class="nm">${esc(p.name || p.email)}</div>
           <div class="how">${p.kind === 'code' ? 'Team code ' + esc(String(p.email).slice(0, 4).toUpperCase()) + '-••••-••••' : 'Google or PIN · ' + esc(p.email)}${PA_PEOPLE.includes(String(p.email).toLowerCase()) ? " · Josh's Desk always on" : ''}${p.active === false ? ' · paused' : ''}</div></div>
         <div class="acts">
+          <button class="btn sm" type="button" data-act="viewas">View as ${esc((p.name || p.email).split(' ')[0])}</button>
           <button class="btn sm" type="button" data-act="pause">${p.active === false ? 'Turn on' : 'Pause'}</button>
           ${p.kind === 'code' ? '<button class="btn sm" type="button" data-act="recode">New code</button>' : ''}
           <button class="btn sm danger" type="button" data-act="remove">Remove</button>
@@ -574,6 +608,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     $('#people').onclick = async e => {
       const b = e.target.closest('button[data-act]'); if (!b) return;
       const row = b.closest('.person'), p = people[+row.dataset.i];
+      if (b.dataset.act === 'viewas') { viewAs(p); return; }
       b.disabled = true;
       try {
         if (b.dataset.act === 'pause') await saveAccess({ ...p, active: p.active === false });
