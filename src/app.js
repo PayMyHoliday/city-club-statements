@@ -3375,6 +3375,14 @@ function fbStart() {
     if (!first && !user) return location.reload();
     first = false;
     if (!user) return showFbLogin();
+    // Google sign-in is only for the owner's own Google account(s). Anyone else is signed straight out.
+    let how = '';
+    try { how = (await user.getIdTokenResult()).signInProvider || ''; } catch (x) { /* treat as not Google */ }
+    if (how === 'google.com' && !FB_GOOGLE_EMAILS.includes(String(user.email || '').toLowerCase())) {
+      try { await firebase.auth().signOut(); } catch (x) { /* fine */ }
+      first = true; fbGoogleNote = `${user.email || 'That Google account'} can't sign in here with Google. Use your PIN instead.`;
+      return; // the signed-out event shows the PIN screen with this note
+    }
     FB.user = user;
     const role = await fbRole(fs);
     document.body.classList.remove('locked');
@@ -3408,6 +3416,25 @@ const FB_DEFAULT_EMAIL = 'josh@thehappyhomeza.com';
 // this device first), so nobody types an email. Rules still decide what each one sees.
 const FB_PIN_USERS = ['josh@thehappyhomeza.com', 'layla@thehappyhomeza.com', 'john@thehappyhomeza.com'];
 const pinPassword = pin => `cch-${pin}-statements`;
+// "Sign in with Google" works only for these Google accounts. Everyone else keeps using their PIN.
+const FB_GOOGLE_EMAILS = ['josh@thehappyhomeza.com'];
+let fbGoogleNote = '';
+const GOOGLE_G = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+async function fbGoogle(err) {
+  err.textContent = '';
+  const provider = new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  try { await firebase.auth().signInWithPopup(provider); }
+  catch (x) {
+    const c = x && x.code || '';
+    if (/popup-blocked|operation-not-supported/.test(c)) { try { await firebase.auth().signInWithRedirect(provider); return; } catch (y) { /* below */ } }
+    err.textContent = /popup-closed|cancelled-popup/.test(c) ? ''
+      : /unauthorized-domain/.test(c) ? 'Google sign-in is not allowed on this web address yet (Firebase, Authorized domains).'
+      : /network/.test(c) ? 'No connection. Check your internet and try again.'
+      : /account-exists/.test(c) ? 'This Google account is not set up for Google sign-in here. Use your PIN.'
+      : 'Google sign-in did not work. Use your PIN, or try again.';
+  }
+}
 function showFbLogin(mode) {
   if (mode !== 'email') return showFbPin();
   fbShell(`<p>Sign in with your email</p>
@@ -3454,9 +3481,12 @@ function showFbPin() {
       <input id="pin" class="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" aria-describedby="pin-err">
       <div id="pin-err" class="pin-err" role="alert"></div>
       <button class="btn primary big" type="submit">Sign in</button>
-      <button class="btn link" type="button" id="fb-email-mode" style="font-size:12px;font-weight:500;color:var(--muted)">Sign in with email instead</button>`);
+      <button class="btn link" type="button" id="fb-email-mode" style="font-size:12px;font-weight:500;color:var(--muted)">Sign in with email instead</button>
+      <button class="btn big fb-google" type="button" id="fb-google">${GOOGLE_G}<span>Sign in with Google</span></button>`);
   const pin = $('#pin'), err = $('#pin-err');
+  if (fbGoogleNote) { err.textContent = fbGoogleNote; fbGoogleNote = ''; }
   pin.focus();
+  $('#fb-google').addEventListener('click', () => fbGoogle(err));
   $('#fb-email-mode').addEventListener('click', () => showFbLogin('email'));
   let busy = false, tries = 0;
   $('#lock-form').addEventListener('submit', async e => {
