@@ -83,7 +83,25 @@ service cloud.firestore {
       allow update: if pa() && request.resource.data.updatedBy == email()
         && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt
         && (resource.data.createdBy == email()
-          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updates', 'updatedAt', 'updatedBy', 'updatedName', 'doneAt']));
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updates', 'updatedAt', 'updatedBy', 'updatedName', 'doneAt',
+               'amount', 'payee', 'place', 'paidOn', 'payRef', 'files']));
+    }
+    // invoice photos and PDFs on PA tasks: pafiles/{id} = name, type, preview; pafiles/{id}/parts/{n} = the file in pieces.
+    // The PA can see all of them, add her own, and remove the ones she added.
+    match /pafiles/{fid} {
+      allow read: if pa();
+      allow create: if pa() && request.resource.data.by == email();
+      allow delete: if pa() && resource.data.by == email();
+      match /parts/{n} {
+        allow read: if pa();
+        allow create: if pa() && request.resource.data.by == email();
+        allow delete: if pa() && resource.data.by == email();
+      }
+    }
+    // the PA's written summary for each month (parecap/{YYYY-MM})
+    match /parecap/{month} {
+      allow read: if pa();
+      allow write: if pa() && request.resource.data.by == email();
     }
     // the email wording set in Email settings (accounts only reads it)
     match /config/mail {

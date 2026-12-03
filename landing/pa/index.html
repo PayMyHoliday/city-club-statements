@@ -119,6 +119,76 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
 .err { color: var(--err); font-size: 13px; min-height: 18px; margin: 4px 0 0; }
 .fine { color: var(--muted); font-size: 12px; margin: 16px 0 0; }
 .loading { padding: 60px 0; text-align: center; color: var(--muted); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* Views: Board / Payments / Monthly recap */
+.views { display: flex; gap: 4px; background: var(--panel2); border-radius: 999px; padding: 4px; width: max-content; max-width: 100%; overflow-x: auto; margin: 0 0 16px; }
+.views button { border: 0; background: transparent; border-radius: 999px; padding: 7px 16px; font-weight: 600; font-size: 14px; cursor: pointer; white-space: nowrap; color: var(--muted); }
+.views button[aria-pressed=true] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(22,21,26,.12); }
+
+/* Add form extras */
+.extra { grid-column: 1 / -1; display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+@media (max-width: 860px) { .extra { grid-template-columns: 1fr 1fr; } }
+.attach { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.attach input { display: none; }
+.picked { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
+.chip.pay { background: #e6f6ef; color: #12734f; }
+.chip.topay { background: #fff3dc; color: #95600a; }
+
+/* Files */
+.files { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.file { position: relative; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); overflow: hidden; cursor: pointer; text-align: left; padding: 0; }
+.file .th { height: 84px; display: grid; place-items: center; background: #fff; overflow: hidden; }
+.file .th img { width: 100%; height: 100%; object-fit: cover; }
+.file .th b { font-size: 13px; color: var(--err); border: 2px solid var(--err); border-radius: 6px; padding: 6px 8px; }
+.file .fn { font-size: 11.5px; padding: 5px 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file .rm { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(22,21,26,.65); color: #fff; cursor: pointer; font-size: 14px; line-height: 1; }
+.payf { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+.payf .lab { margin: 0 0 4px; }
+
+/* Payments + recap */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin: 0 0 16px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; box-shadow: var(--shadow); }
+.stat .k { font-size: 12.5px; color: var(--muted); font-weight: 600; margin: 0; }
+.stat .v { font-size: 24px; font-weight: 700; margin: 2px 0 0; letter-spacing: -.3px; font-variant-numeric: tabular-nums; }
+.stat .s { font-size: 12.5px; color: var(--muted); margin: 2px 0 0; }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 16px; box-shadow: var(--shadow); margin: 0 0 16px; }
+.box h3 { margin: 0 0 10px; font-size: 16px; }
+.boxh { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
+.boxh h3 { margin: 0; }
+.bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; align-items: end; height: 170px; padding-top: 18px; }
+.bar1 { display: flex; flex-direction: column; align-items: center; justify-content: end; height: 100%; gap: 4px; cursor: pointer; border: 0; background: none; padding: 0; }
+.bar1 i { display: block; width: 100%; max-width: 44px; background: var(--orchid); border-radius: 6px 6px 2px 2px; min-height: 2px; }
+.bar1.sel i { background: var(--ink); }
+.bar1 span { font-size: 11px; color: var(--muted); }
+.bar1 em { font-style: normal; font-size: 10.5px; color: var(--ink); font-weight: 600; white-space: nowrap; }
+@media (max-width: 560px) { .bar1 em { display: none; } }
+.tw { overflow-x: auto; }
+table.t { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+table.t th, table.t td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+table.t th:first-child, table.t td:first-child { text-align: left; position: sticky; left: 0; background: var(--panel); }
+table.t th { font-size: 12px; color: var(--muted); font-weight: 600; }
+table.t tr.tot td { font-weight: 700; border-bottom: 0; }
+table.t td.l { text-align: left; white-space: normal; min-width: 140px; }
+table.t td.z { color: #c6c3d0; }
+table.t tbody tr:hover td { background: var(--panel2); }
+.hbar { display: grid; grid-template-columns: minmax(90px, 160px) minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; font-size: 13.5px; }
+.hbar i { display: block; height: 10px; border-radius: 5px; background: var(--orchid); min-width: 2px; }
+.hbar b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
+.rlist { list-style: none; margin: 0; padding: 0; }
+.rlist li { padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.rlist li:first-child { border-top: 0; }
+.rlist .rs { color: var(--muted); font-size: 12.5px; }
+.picker { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.picker .in { width: auto; padding: 8px 12px; font-size: 14px; border-radius: 999px; }
+@media print {
+  .bar, .views, .noprint, .tools { display: none !important; }
+  body { background: #fff; }
+  .box, .stat { box-shadow: none; break-inside: avoid; }
+  .wrap { padding: 0; }
+}
 </style>
 </head>
 <body>
@@ -134,7 +204,14 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
       <select class="in" id="fcat" aria-label="Filter by type"><option value="">All types</option></select>
     </div>
   </div>
+  <nav class="views hidden" id="views" aria-label="Views">
+    <button type="button" data-view="board" aria-pressed="true">Board</button>
+    <button type="button" data-view="pay" aria-pressed="false">Payments</button>
+    <button type="button" data-view="recap" aria-pressed="false">Monthly recap</button>
+  </nav>
   <div id="app"><p class="loading">Loading the board…</p></div>
+  <div id="v-pay" class="hidden"></div>
+  <div id="v-recap" class="hidden"></div>
 </main>
 
 <script src="../config.js"></script>
@@ -162,11 +239,16 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
   const stColor = id => (STATUSES.find(s => s.id === id) || STATUSES[0]).c;
   const CATS = window.PA_CATEGORIES || ['Lease', 'Traffic fine', 'Property rates', 'Meeting', 'Payment', 'Municipal', 'Insurance', 'Other'];
   const DONE_DAYS = 14;
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const PART = 900000;               // characters of a file per database part (a part must stay under 1 MB)
+  const MAX_FILE = 10 * 1024 * 1024; // 10 MB per photo or PDF
 
   firebase.initializeApp(window.FIREBASE_CONFIG);
   const auth = firebase.auth();
   const db = firebase.firestore();
   const col = db.collection('patasks');
+  const fcol = db.collection('pafiles');   // invoice photos and PDFs, split into parts
+  const rcol = db.collection('parecap');   // the written summary for each month, by YYYY-MM
 
   let me = { email: '', name: '', owner: false };
   let tasks = [], open = null, tab = 'todo', showOld = false, unsub = null;
@@ -174,6 +256,22 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
   let seen = {};
 
   // ---------- helpers ----------
+  const money = n => 'R ' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money0 = n => 'R ' + Math.round(Number(n || 0)).toLocaleString('en-US');
+  function num(v) {
+    let x = String(v == null ? '' : v).replace(/[^\d.,-]/g, '');
+    if (x.includes('.') && x.includes(',')) x = x.replace(/,/g, '');
+    else if (/,\d{1,2}$/.test(x)) x = x.replace(',', '.');
+    else x = x.replace(/,/g, '');
+    const n = parseFloat(x);
+    return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+  }
+  const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const ym = d => isoDay(d).slice(0, 7);
+  const monthName = m => { const [y, mo] = m.split('-'); return new Date(+y, +mo - 1, 1).toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' }); };
+  const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const isPaid = t => num(t.amount) > 0 && !!t.paidOn;
+  const toPay = t => num(t.amount) > 0 && !t.paidOn;
   const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
   const dayDiff = iso => Math.round((new Date(iso + 'T00:00:00') - today()) / 864e5);
   function dueChip(t) {
@@ -196,7 +294,7 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
   const linkify = s => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
   const isNew = t => t.updatedAt && t.updatedBy && low(t.updatedBy) !== me.email && (!seen[t.id] || seen[t.id] < t.updatedAt);
   function markSeen(t) { if (!t) return; seen[t.id] = t.updatedAt || new Date().toISOString(); store.set(SEEN(), seen); }
-  const lastWords = t => [...(t.updates || [])].reverse().find(u => u.text);
+  const lastWords = t => [...(t.updates || [])].reverse().find(u => u.text && !u.kind);
   function entry(text, extra) { return { at: new Date().toISOString(), by: me.email, name: me.name, text: text || '', ...(extra || {}) }; }
   function stamp() { return { updatedAt: new Date().toISOString(), updatedBy: me.email, updatedName: me.name }; }
 
@@ -224,9 +322,12 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
       : 'New tasks appear here by themselves. Move each one along, post an update, and mark it Done when it is finished.';
     $('#fcat').innerHTML = '<option value="">All types</option>' + CATS.map(c => `<option>${esc(c)}</option>`).join('');
     shell();
+    $('#views').classList.remove('hidden');
+    $('#views').onclick = e => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); };
+    setView(['pay', 'recap'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'board');
     unsub = col.onSnapshot(snap => {
       tasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      draw();
+      render();
       if (open) { const t = tasks.find(x => x.id === open); if (t) { drawDrawer(t); markSeen(t); } else closeDrawer(); }
     }, err => {
       $('#board').innerHTML = `<p class="loading">Could not load the tasks (${esc(err.code || 'error')}). The database rules may not be published yet.</p>`;
@@ -243,11 +344,21 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
         <label class="urgent"><input type="checkbox" id="a-urg"> Urgent</label>
         <button class="btn primary" type="submit" id="a-go">Add task</button>
         <textarea class="in more hidden" id="a-notes" rows="2" maxlength="4000" placeholder="Details, reference numbers, links (optional)" aria-label="Details"></textarea>
+        <div class="extra hidden" id="a-extra">
+          <input class="in" id="a-amt" inputmode="decimal" placeholder="Amount to pay (R)" aria-label="Amount to pay in Rand">
+          <input class="in" id="a-payee" maxlength="80" list="payees" placeholder="Pay to, e.g. City of Cape Town" aria-label="Pay to">
+          <input class="in" id="a-place" maxlength="80" list="places" placeholder="Property or unit (optional)" aria-label="Property or unit">
+          <label class="btn attach">Attach invoice<input type="file" id="a-files" accept="image/*,application/pdf" multiple></label>
+          <div class="picked" id="a-picked"></div>
+        </div>
       </form>
+      <datalist id="payees"></datalist><datalist id="places"></datalist>
       <div class="tabs" id="tabs" role="group" aria-label="Show tasks"></div>
       <div class="board" id="board"></div>`;
     const title = $('#a-title');
-    title.addEventListener('focus', () => $('#a-notes').classList.remove('hidden'));
+    const more = () => { $('#a-notes').classList.remove('hidden'); $('#a-extra').classList.remove('hidden'); };
+    title.addEventListener('focus', more);
+    $('#a-files').onchange = () => { const f = [...$('#a-files').files]; $('#a-picked').textContent = f.length ? 'Will attach: ' + f.map(x => x.name).join(', ') : ''; };
     $('#add').onsubmit = async e => {
       e.preventDefault();
       const t = title.value.trim();
@@ -257,14 +368,24 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
       const doc = {
         title: t, notes: $('#a-notes').value.trim(), cat: $('#a-cat').value, due: $('#a-due').value || '',
         urgent: $('#a-urg').checked, status: 'todo', createdAt: now, createdBy: me.email, createdName: me.name,
+        amount: num($('#a-amt').value), payee: $('#a-payee').value.trim(), place: $('#a-place').value.trim(), paidOn: '', payRef: '', files: 0,
         updates: [entry('', { kind: 'created' })], ...stamp()
       };
+      const files = [...$('#a-files').files];
+      let ref = null;
       try {
-        const ref = await col.add(doc);
+        ref = await col.add(doc);
         markSeen({ id: ref.id, updatedAt: now });
-        title.value = ''; $('#a-notes').value = ''; $('#a-due').value = ''; $('#a-urg').checked = false; $('#a-notes').classList.add('hidden');
+        title.value = ''; $('#a-notes').value = ''; $('#a-due').value = ''; $('#a-urg').checked = false;
+        $('#a-amt').value = ''; $('#a-payee').value = ''; $('#a-place').value = ''; $('#a-files').value = ''; $('#a-picked').textContent = '';
+        $('#a-notes').classList.add('hidden'); $('#a-extra').classList.add('hidden');
         tab = 'todo';
       } catch (x) { alert('Could not add the task: ' + (x.code || x.message)); }
+      if (ref && files.length) {
+        btn.textContent = 'Uploading…';
+        for (const f of files) { try { await upload(ref.id, f); } catch (x) { alert('Could not attach ' + f.name + ': ' + (x.code || x.message)); } }
+        btn.textContent = 'Add task';
+      }
       btn.disabled = false;
     };
     $('#q').oninput = draw; $('#fcat').onchange = draw;
@@ -278,16 +399,23 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
     if (st === 'done') return list.sort((a, b) => String(b.doneAt || b.updatedAt).localeCompare(String(a.doneAt || a.updatedAt)));
     return list.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || String(a.due || '9999').localeCompare(String(b.due || '9999')) || String(a.createdAt).localeCompare(String(b.createdAt)));
   }
+  function payChip(t) {
+    const a = num(t.amount); if (!a) return '';
+    return isPaid(t) ? `<span class="chip pay">Paid ${esc(money0(a))}</span>` : `<span class="chip topay">${esc(money0(a))} to pay</span>`;
+  }
   function card(t) {
     const lw = lastWords(t);
     return `<button class="task" type="button" draggable="true" data-id="${esc(t.id)}" style="--c:${stColor(t.status)}">
       ${isNew(t) ? '<span class="dot" title="New update"></span>' : ''}
       <p class="t">${esc(t.title)}</p>
-      <div class="meta">${t.urgent && t.status !== 'done' ? '<span class="chip urg">Urgent</span>' : ''}<span class="chip cat">${esc(t.cat || 'Other')}</span>${dueChip(t)}</div>
+      <div class="meta">${t.urgent && t.status !== 'done' ? '<span class="chip urg">Urgent</span>' : ''}<span class="chip cat">${esc(t.cat || 'Other')}</span>${dueChip(t)}${payChip(t)}${t.files ? `<span class="chip">${t.files} file${t.files === 1 ? '' : 's'}</span>` : ''}</div>
       ${lw ? `<p class="last"><b>${esc(lw.name)}:</b> ${esc(lw.text)} · ${esc(ago(lw.at))}</p>` : ''}
     </button>`;
   }
   function draw() {
+    const opts = k => [...new Set(tasks.map(t => String(t[k] || '').trim()).filter(Boolean))].sort().map(v => `<option value="${esc(v)}">`).join('');
+    if ($('#payees')) { $('#payees').innerHTML = opts('payee'); $('#places').innerHTML = opts('place'); }
+    if (view !== 'board') return;
     const all = filtered();
     const cutoff = new Date(Date.now() - DONE_DAYS * 864e5).toISOString();
     const by = {}; STATUSES.forEach(s => by[s.id] = []);
@@ -323,7 +451,7 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
   // ---------- changes ----------
   async function setStatus(t, st) {
     const ch = { status: st, updates: firebase.firestore.FieldValue.arrayUnion(entry('', { kind: 'status', status: st })), ...stamp() };
-    if (st === 'done') ch.doneAt = new Date().toISOString();
+    if (st === 'done') { ch.doneAt = new Date().toISOString(); if (toPay(t)) ch.paidOn = isoDay(new Date()); }
     try { await col.doc(t.id).update(ch); markSeen({ id: t.id, updatedAt: ch.updatedAt }); }
     catch (x) { alert('Not saved: ' + (x.code || x.message)); }
   }
@@ -350,12 +478,15 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
   function feedItem(u) {
     if (u.kind === 'created') return `<li class="sys">Added by ${esc(u.name)} · ${esc(ago(u.at))}</li>`;
     if (u.kind === 'status') return `<li class="sys">${esc(u.name)} moved it to <b>${esc(stName(u.status))}</b> · ${esc(ago(u.at))}</li>`;
+    if (u.kind === 'file') return `<li class="sys">${esc(u.name)} attached <b>${esc(u.text)}</b> · ${esc(ago(u.at))}</li>`;
+    if (u.kind === 'pay') return `<li class="sys">${esc(u.name)}: ${esc(u.text)} · ${esc(ago(u.at))}</li>`;
     if (u.kind === 'edit') return `<li class="sys">${esc(u.name)} edited the task · ${esc(ago(u.at))}</li>`;
     return `<li><div class="by"><b>${esc(u.name)}</b> · ${esc(ago(u.at))}</div><div class="tx">${linkify(u.text)}</div></li>`;
   }
   function drawDrawer(t) {
     const d = $('#drawer'); if (!d) return;
     const draft = $('#d-say') ? $('#d-say').value : '';
+    const dirty = {}; d.querySelectorAll('[data-dirty]').forEach(x => { dirty[x.id] = x.value; });
     const canEdit = me.owner || low(t.createdBy) === me.email;
     if (editing && canEdit) {
       d.innerHTML = `
@@ -394,6 +525,18 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
       <div class="db">
         <div class="meta">${t.urgent && t.status !== 'done' ? '<span class="chip urg">Urgent</span>' : ''}<span class="chip cat">${esc(t.cat || 'Other')}</span>${dueChip(t)}<span class="chip">Added by ${esc(t.createdName || '')} ${esc(ago(t.createdAt))}</span></div>
         ${t.notes ? `<span class="lab">Details</span><p class="notes">${linkify(t.notes)}</p>` : ''}
+        <span class="lab">Invoices and files</span>
+        <div class="files" id="d-files"><p class="empty" style="padding:0">${t.files ? 'Loading files…' : 'No files yet.'}</p></div>
+        <div class="row" style="margin-top:8px"><label class="btn attach">Add photo or PDF<input type="file" id="d-add" accept="image/*,application/pdf" multiple></label><span class="err" id="f-err" role="alert"></span></div>
+        <span class="lab">Payment</span>
+        <div class="payf" id="d-pay">
+          <div><label class="lab" for="p-amt">Amount (R)</label><input class="in" id="p-amt" inputmode="decimal" placeholder="0.00" value="${num(t.amount) ? esc(num(t.amount).toFixed(2)) : ''}"></div>
+          <div><label class="lab" for="p-paid">Date paid</label><input class="in" id="p-paid" type="date" value="${esc(t.paidOn || '')}"></div>
+          <div><label class="lab" for="p-payee">Paid to</label><input class="in" id="p-payee" maxlength="80" list="payees" value="${esc(t.payee || '')}"></div>
+          <div><label class="lab" for="p-place">Property or unit</label><input class="in" id="p-place" maxlength="80" list="places" value="${esc(t.place || '')}"></div>
+          <div style="grid-column:1/-1"><label class="lab" for="p-ref">Payment reference</label><input class="in" id="p-ref" maxlength="80" value="${esc(t.payRef || '')}"></div>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="btn" type="button" id="p-save">Save payment</button>${toPay(t) ? '<button class="btn" type="button" id="p-today">Paid today</button>' : ''}<span class="err" id="p-err" role="alert"></span></div>
         <span class="lab">Status</span>
         <div class="seg" id="d-st">${STATUSES.map(s => `<button type="button" data-st="${s.id}" style="--c:${s.c}" aria-pressed="${t.status === s.id}">${s.name}</button>`).join('')}</div>
         <span class="lab">Updates</span>
@@ -407,6 +550,30 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
         </form>
       </div>`;
     $('#d-say').value = draft;
+    Object.entries(dirty).forEach(([id, v]) => { const x = document.getElementById(id); if (x) { x.value = v; x.dataset.dirty = '1'; } });
+    d.querySelectorAll('#d-pay input').forEach(x => x.addEventListener('input', () => { x.dataset.dirty = '1'; }));
+    async function savePay(paidToday) {
+      const amount = num($('#p-amt').value), paidOn = paidToday ? isoDay(new Date()) : $('#p-paid').value || '';
+      const ch = { amount, paidOn, payee: $('#p-payee').value.trim(), place: $('#p-place').value.trim(), payRef: $('#p-ref').value.trim(), ...stamp() };
+      const was = isPaid(t);
+      const note = amount && paidOn && !was ? `paid ${money(amount)}${ch.payee ? ' to ' + ch.payee : ''} on ${fmtDay(paidOn)}` : 'updated the payment details';
+      ch.updates = firebase.firestore.FieldValue.arrayUnion(entry(note, { kind: 'pay' }));
+      $('#p-save').disabled = true;
+      try { await col.doc(t.id).update(ch); markSeen({ id: t.id, updatedAt: ch.updatedAt }); d.querySelectorAll('#d-pay [data-dirty]').forEach(x => delete x.dataset.dirty); }
+      catch (x) { $('#p-err').textContent = 'Not saved: ' + (x.code || x.message); }
+      if ($('#p-save')) $('#p-save').disabled = false;
+    }
+    $('#p-save').onclick = () => savePay(false);
+    if ($('#p-today')) $('#p-today').onclick = () => savePay(true);
+    $('#d-add').onchange = async () => {
+      const fs = [...$('#d-add').files]; $('#d-add').value = '';
+      for (const f of fs) {
+        $('#f-err').textContent = 'Uploading ' + f.name + '…';
+        try { await upload(t.id, f); $('#f-err').textContent = ''; }
+        catch (x) { $('#f-err').textContent = 'Could not attach ' + f.name + ': ' + (x.code || x.message); return; }
+      }
+    };
+    drawFiles(t);
     $('#d-x').onclick = closeDrawer;
     if ($('#d-edit')) $('#d-edit').onclick = () => { editing = true; drawDrawer(t); };
     $('#d-st').onclick = e => { const b = e.target.closest('[data-st]'); if (b && b.dataset.st !== t.status) setStatus(t, b.dataset.st); };
@@ -415,7 +582,7 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
       if (!text && !done) { $('#d-say').focus(); return; }
       const adds = []; if (text) adds.push(entry(text));
       const ch = { ...stamp() };
-      if (done) { adds.push(entry('', { kind: 'status', status: 'done', at: new Date(Date.now() + 1).toISOString() })); ch.status = 'done'; ch.doneAt = ch.updatedAt; }
+      if (done) { adds.push(entry('', { kind: 'status', status: 'done', at: new Date(Date.now() + 1).toISOString() })); ch.status = 'done'; ch.doneAt = ch.updatedAt; if (toPay(t)) ch.paidOn = isoDay(new Date()); }
       ch.updates = firebase.firestore.FieldValue.arrayUnion(...adds);
       $('#d-post').disabled = true;
       try { $('#d-say').value = ''; await col.doc(t.id).update(ch); markSeen({ id: t.id, updatedAt: ch.updatedAt }); }
@@ -425,6 +592,256 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
     $('#d-form').onsubmit = e => { e.preventDefault(); post(false); };
     if ($('#d-done')) $('#d-done').onclick = () => post(true);
     $('#d-say').onkeydown = e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); post(false); } };
+  }
+  // ---------- invoice photos and PDFs ----------
+  // Files are kept in the database itself (no separate file storage to set up): each file is split into
+  // parts of under 1 MB in pafiles/{id}/parts, and pafiles/{id} holds the name, type and a small preview.
+  // Photos are shrunk to at most 2000 px first, so a phone photo of an invoice is usually under 1 MB.
+  const fileCache = {};
+  function loadImg(file) {
+    return new Promise((res, rej) => { const u = URL.createObjectURL(file); const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('That photo could not be read')); i.src = u; });
+  }
+  function canvasOf(img, max) {
+    const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  }
+  async function shrink(file) {
+    if (!/^image\//.test(file.type) || /gif|svg/.test(file.type)) return { blob: file, type: file.type, name: file.name, thumb: '' };
+    const img = await loadImg(file);
+    const blob = await new Promise(r => canvasOf(img, 2000).toBlob(r, 'image/jpeg', 0.82));
+    const thumb = canvasOf(img, 260).toDataURL('image/jpeg', 0.7);
+    return { blob: blob || file, type: blob ? 'image/jpeg' : file.type, name: blob ? file.name.replace(/\.[^.]+$/, '') + '.jpg' : file.name, thumb };
+  }
+  const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('Could not read the file')); r.readAsDataURL(blob); });
+  async function upload(taskId, file) {
+    if (!/^image\//.test(file.type) && file.type !== 'application/pdf') throw new Error('only photos and PDFs can be attached');
+    const sh = await shrink(file);
+    if (sh.blob.size > MAX_FILE) throw new Error('it is over 10 MB');
+    const data = await b64(sh.blob);
+    const n = Math.max(1, Math.ceil(data.length / PART));
+    const ref = fcol.doc();
+    for (let i = 0; i < n; i++) await ref.collection('parts').doc(String(i)).set({ d: data.slice(i * PART, (i + 1) * PART), by: me.email });
+    await ref.set({ taskId, name: sh.name, type: sh.type, size: sh.blob.size, parts: n, thumb: sh.thumb, at: new Date().toISOString(), by: me.email, byName: me.name });
+    delete fileCache[taskId];
+    await col.doc(taskId).update({ files: firebase.firestore.FieldValue.increment(1), updates: firebase.firestore.FieldValue.arrayUnion(entry(sh.name, { kind: 'file' })), ...stamp() });
+    markSeen({ id: taskId, updatedAt: new Date().toISOString() });
+  }
+  async function filesFor(taskId) {
+    if (!fileCache[taskId]) {
+      const snap = await fcol.where('taskId', '==', taskId).get();
+      fileCache[taskId] = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    }
+    return fileCache[taskId];
+  }
+  async function drawFiles(t) {
+    const box = $('#d-files'); if (!box) return;
+    if (!t.files) { box.innerHTML = '<p class="empty" style="padding:0">No files yet.</p>'; return; }
+    let list;
+    try {
+      if (fileCache[t.id] && fileCache[t.id].length !== t.files) delete fileCache[t.id];
+      list = await filesFor(t.id);
+    } catch (x) { box.innerHTML = `<p class="err">Could not load the files (${esc(x.code || 'error')}).</p>`; return; }
+    if (open !== t.id || !$('#d-files')) return;
+    $('#d-files').innerHTML = list.map((f, i) => `
+      <div class="file" role="button" tabindex="0" data-i="${i}" title="${esc(f.name)}">
+        <div class="th">${f.thumb ? `<img src="${esc(f.thumb)}" alt="">` : `<b>${f.type === 'application/pdf' ? 'PDF' : 'FILE'}</b>`}</div>
+        <div class="fn">${esc(f.name)}</div>
+        ${me.owner || low(f.by) === me.email ? `<button class="rm" type="button" data-rm="${i}" aria-label="Remove ${esc(f.name)}">×</button>` : ''}
+      </div>`).join('') || '<p class="empty" style="padding:0">No files yet.</p>';
+    $('#d-files').onclick = async e => {
+      const rm = e.target.closest('[data-rm]');
+      if (rm) { e.stopPropagation(); const f = list[+rm.dataset.rm]; if (confirm(`Remove ${f.name}?`)) removeFile(t, f); return; }
+      const el = e.target.closest('.file'); if (el) openFile(list[+el.dataset.i]);
+    };
+    $('#d-files').onkeydown = e => { const el = e.target.closest('.file'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openFile(list[+el.dataset.i]); } };
+  }
+  async function openFile(f) {
+    const w = window.open('', '_blank');
+    if (w) w.document.write('<p style="font:16px system-ui;padding:24px">Opening ' + esc(f.name) + '…</p>');
+    try {
+      const snap = await fcol.doc(f.id).collection('parts').get();
+      const parts = snap.docs.map(d => ({ i: +d.id, d: d.data().d || '' })).sort((a, b) => a.i - b.i).map(p => p.d).join('');
+      const bin = atob(parts), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: f.type }));
+      if (w) w.location.href = url;
+      else { const a = document.createElement('a'); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); }
+    } catch (x) { if (w) w.close(); alert('Could not open ' + f.name + ': ' + (x.code || x.message)); }
+  }
+  async function removeFile(t, f) {
+    try {
+      const snap = await fcol.doc(f.id).collection('parts').get();
+      for (const d of snap.docs) await d.ref.delete();
+      await fcol.doc(f.id).delete();
+      delete fileCache[t.id];
+      await col.doc(t.id).update({ files: firebase.firestore.FieldValue.increment(-1), ...stamp() });
+    } catch (x) { alert('Could not remove it: ' + (x.code || x.message)); }
+  }
+
+  // ---------- views ----------
+  let view = 'board';
+  function setView(v) {
+    view = v;
+    document.querySelectorAll('#views button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
+    $('#app').classList.toggle('hidden', v !== 'board');
+    $('.tools').classList.toggle('hidden', v !== 'board');
+    $('#v-pay').classList.toggle('hidden', v !== 'pay');
+    $('#v-recap').classList.toggle('hidden', v !== 'recap');
+    try { history.replaceState(null, '', v === 'board' ? location.pathname : '#' + v); } catch (x) { /* fine */ }
+    render();
+  }
+  function render() { draw(); if (view === 'pay') drawPay(); if (view === 'recap') drawRecap(); }
+  function download(name, rows) {
+    const csv = rows.map(r => r.map(c => { const v = String(c == null ? '' : c); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  }
+  const listen = (root, fn) => { root.onclick = e => { const r = e.target.closest('[data-open]'); if (r) openDrawer(r.dataset.open); else fn && fn(e); }; };
+
+  // ---------- payments, month by month ----------
+  let payYear = new Date().getFullYear(), payGroup = 'cat', payMonth = '';
+  const GROUPS = { cat: 'Type', payee: 'Paid to', place: 'Property or unit' };
+  function drawPay() {
+    const now = new Date(), thisM = ym(now), lastM = ym(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+    const paid = tasks.filter(isPaid), owed = tasks.filter(toPay);
+    const sum = l => l.reduce((a, t) => a + num(t.amount), 0);
+    const inM = m => paid.filter(t => t.paidOn.slice(0, 7) === m);
+    const years = [...new Set([now.getFullYear(), ...paid.map(t => +t.paidOn.slice(0, 4))])].sort((a, b) => b - a);
+    const yearPaid = paid.filter(t => +t.paidOn.slice(0, 4) === payYear);
+    const monthly = MONTHS.map((_, i) => sum(yearPaid.filter(t => +t.paidOn.slice(5, 7) === i + 1)));
+    const peak = Math.max(1, ...monthly);
+    const key = t => String(t[payGroup] || '').trim() || (payGroup === 'cat' ? 'Other' : 'Not filled in');
+    const groups = {};
+    yearPaid.forEach(t => { const k = key(t); (groups[k] = groups[k] || Array(12).fill(0))[+t.paidOn.slice(5, 7) - 1] += num(t.amount); });
+    const rows = Object.entries(groups).map(([k, v]) => [k, v, v.reduce((a, b) => a + b, 0)]).sort((a, b) => b[2] - a[2]);
+    const cell = v => v ? `<td>${esc(money0(v))}</td>` : '<td class="z">–</td>';
+    const shown = (payMonth ? yearPaid.filter(t => t.paidOn.slice(0, 7) === payMonth) : yearPaid).sort((a, b) => b.paidOn.localeCompare(a.paidOn));
+    const overdue = owed.filter(t => t.due && dayDiff(t.due) < 0);
+    $('#v-pay').innerHTML = `
+      <div class="cards">
+        <div class="stat"><p class="k">Paid this month</p><p class="v">${esc(money0(sum(inM(thisM))))}</p><p class="s">${pl(inM(thisM).length, 'payment')} in ${esc(monthName(thisM))}</p></div>
+        <div class="stat"><p class="k">Paid last month</p><p class="v">${esc(money0(sum(inM(lastM))))}</p><p class="s">${pl(inM(lastM).length, 'payment')} in ${esc(monthName(lastM))}</p></div>
+        <div class="stat"><p class="k">Paid in ${payYear}</p><p class="v">${esc(money0(sum(yearPaid)))}</p><p class="s">${pl(yearPaid.length, 'payment')}</p></div>
+        <div class="stat"><p class="k">Still to pay</p><p class="v">${esc(money0(sum(owed)))}</p><p class="s">${pl(owed.length, 'invoice')}${overdue.length ? `, <b style="color:var(--err)">${overdue.length} overdue</b>` : ''}</p></div>
+      </div>
+      <div class="box">
+        <div class="boxh"><h3>Paid per month</h3>
+          <div class="picker noprint">
+            <select class="in" id="py" aria-label="Year">${years.map(y => `<option ${y === payYear ? 'selected' : ''}>${y}</option>`).join('')}</select>
+            <button class="btn" type="button" id="pcsv">Download CSV</button>
+          </div></div>
+        <div class="bars" role="group" aria-label="Paid per month in ${payYear}">${monthly.map((v, i) => {
+          const m = `${payYear}-${String(i + 1).padStart(2, '0')}`;
+          return `<button type="button" class="bar1 ${payMonth === m ? 'sel' : ''}" data-m="${m}" aria-label="${MONTHS[i]}: ${esc(money0(v))}"><em>${v ? esc(money0(v).replace('R ', '')) : ''}</em><i style="height:${Math.round(v / peak * 120)}px"></i><span>${MONTHS[i]}</span></button>`;
+        }).join('')}</div>
+      </div>
+      <div class="box">
+        <div class="boxh"><h3>Where the money went in ${payYear}</h3>
+          <div class="picker noprint"><label class="lab" for="pg" style="margin:0">Group by</label><select class="in" id="pg">${Object.entries(GROUPS).map(([k, v]) => `<option value="${k}" ${k === payGroup ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
+        ${rows.length ? `<div class="tw"><table class="t"><thead><tr><th>${GROUPS[payGroup]}</th>${MONTHS.map(m => `<th>${m}</th>`).join('')}<th>Total</th></tr></thead><tbody>
+          ${rows.map(([k, v, tot]) => `<tr><td class="l">${esc(k)}</td>${v.map(cell).join('')}<td><b>${esc(money0(tot))}</b></td></tr>`).join('')}
+          <tr class="tot"><td>Total</td>${monthly.map(cell).join('')}<td>${esc(money0(sum(yearPaid)))}</td></tr></tbody></table></div>`
+          : `<p class="empty">No payments marked paid in ${payYear} yet. Put the amount and date paid on a task and it shows up here.</p>`}
+      </div>
+      <div class="two">
+        <div class="box">
+          <div class="boxh"><h3>${payMonth ? 'Payments in ' + esc(monthName(payMonth)) : 'Payments in ' + payYear}</h3>${payMonth ? '<button class="btn noprint" type="button" id="pall">Show the whole year</button>' : ''}</div>
+          ${shown.length ? `<ul class="rlist">${shown.map(t => `<li data-open="${esc(t.id)}" style="cursor:pointer"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span>${esc(t.title)}</span><b style="white-space:nowrap">${esc(money(t.amount))}</b></div>
+            <div class="rs">${esc(fmtDay(t.paidOn))} · ${esc(t.cat || 'Other')}${t.payee ? ' · ' + esc(t.payee) : ''}${t.place ? ' · ' + esc(t.place) : ''}${t.payRef ? ' · Ref ' + esc(t.payRef) : ''}${t.files ? ' · ' + t.files + ' file' + (t.files === 1 ? '' : 's') : ''}</div></li>`).join('')}</ul>`
+            : '<p class="empty">No payments here.</p>'}
+        </div>
+        <div class="box">
+          <h3>Still to pay</h3>
+          ${owed.length ? `<ul class="rlist">${owed.sort((a, b) => String(a.due || '9999').localeCompare(String(b.due || '9999'))).map(t => `<li data-open="${esc(t.id)}" style="cursor:pointer"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span>${esc(t.title)}</span><b style="white-space:nowrap">${esc(money(t.amount))}</b></div>
+            <div class="rs">${t.due ? esc(dayDiff(t.due) < 0 ? 'Overdue since ' + fmtDay(t.due) : 'Due ' + fmtDay(t.due)) : 'No due date'}${t.payee ? ' · ' + esc(t.payee) : ''} · ${esc(stName(t.status))}</div></li>`).join('')}</ul>`
+            : '<p class="empty">Nothing waiting to be paid.</p>'}
+        </div>
+      </div>`;
+    $('#py').onchange = e => { payYear = +e.target.value; payMonth = ''; drawPay(); };
+    $('#pg').onchange = e => { payGroup = e.target.value; drawPay(); };
+    if ($('#pall')) $('#pall').onclick = () => { payMonth = ''; drawPay(); };
+    $('#pcsv').onclick = () => download(`PA payments ${payYear}.csv`, [['Date paid', 'Task', 'Type', 'Paid to', 'Property or unit', 'Reference', 'Amount (R)'],
+      ...yearPaid.sort((a, b) => a.paidOn.localeCompare(b.paidOn)).map(t => [t.paidOn, t.title, t.cat, t.payee, t.place, t.payRef, num(t.amount).toFixed(2)])]);
+    listen($('#v-pay'), e => { const b = e.target.closest('[data-m]'); if (b) { payMonth = payMonth === b.dataset.m ? '' : b.dataset.m; drawPay(); } });
+  }
+
+  // ---------- monthly recap ----------
+  let recapMonth = ym(new Date());
+  const recaps = {}, recapDraft = {};
+  function drawRecap() {
+    const m = recapMonth, [y, mo] = m.split('-').map(Number);
+    const start = new Date(y, mo - 1, 1), end = new Date(y, mo, 1);
+    const inMonth = iso => { if (!iso) return false; const d = new Date(iso); return d >= start && d < end; };
+    const done = tasks.filter(t => t.status === 'done' && inMonth(t.doneAt));
+    const added = tasks.filter(t => inMonth(t.createdAt));
+    const openEnd = tasks.filter(t => t.createdAt && new Date(t.createdAt) < end && !(t.status === 'done' && t.doneAt && new Date(t.doneAt) < end));
+    const lateEnd = openEnd.filter(t => t.due && new Date(t.due + 'T00:00:00') < (end < new Date() ? end : today()));
+    const ups = tasks.flatMap(t => (t.updates || []).filter(u => u.text && !u.kind && inMonth(u.at) && !OWNERS.includes(low(u.by))));
+    const files = tasks.reduce((a, t) => a + (t.updates || []).filter(u => u.kind === 'file' && inMonth(u.at)).length, 0);
+    const days = done.map(t => Math.max(0, (new Date(t.doneAt) - new Date(t.createdAt)) / 864e5));
+    const avg = days.length ? days.reduce((a, b) => a + b, 0) / days.length : 0;
+    const withDue = done.filter(t => t.due);
+    const onTime = withDue.filter(t => isoDay(new Date(t.doneAt)) <= t.due).length;
+    const paid = tasks.filter(t => isPaid(t) && t.paidOn.slice(0, 7) === m);
+    const paidSum = paid.reduce((a, t) => a + num(t.amount), 0);
+    const byType = l => { const o = {}; l.forEach(t => { const k = t.cat || 'Other'; o[k] = (o[k] || 0) + 1; }); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
+    const payType = {}; paid.forEach(t => { const k = t.cat || 'Other'; payType[k] = (payType[k] || 0) + num(t.amount); });
+    const hbars = (rows, fmt) => { const top = Math.max(1, ...rows.map(r => r[1])); return rows.length ? `<div class="hbar">${rows.map(([k, v]) => `<span>${esc(k)}</span><i style="width:${Math.round(v / top * 100)}%"></i><b>${esc(fmt(v))}</b>`).join('')}</div>` : '<p class="empty">Nothing this month.</p>'; };
+    const first = tasks.reduce((a, t) => (t.createdAt && t.createdAt < a ? t.createdAt : a), new Date().toISOString());
+    const months = []; for (let d = new Date(); ym(d) >= first.slice(0, 7) && months.length < 36; d = new Date(d.getFullYear(), d.getMonth() - 1, 1)) months.push(ym(d));
+    if (!months.includes(m)) months.push(m);
+    const dt = done.slice().sort((a, b) => String(a.doneAt).localeCompare(String(b.doneAt)));
+    const types = byType(done);
+    const headline = `${done.length} task${done.length === 1 ? '' : 's'} finished${types.length ? ' (' + types.slice(0, 3).map(([k, v]) => `${v} ${k.toLowerCase()}`).join(', ') + (types.length > 3 ? ' and more' : '') + ')' : ''}, ${paid.length} payment${paid.length === 1 ? '' : 's'} made for ${money0(paidSum)}, and ${ups.length} update${ups.length === 1 ? '' : 's'} posted.`;
+    const rec = recaps[m];
+    const note = m in recapDraft ? recapDraft[m] : rec ? rec.note || '' : '';
+    $('#v-recap').innerHTML = `
+      <div class="box">
+        <div class="boxh"><h3>Recap for ${esc(monthName(m))}</h3>
+          <div class="picker noprint"><select class="in" id="rm" aria-label="Month">${months.map(x => `<option value="${x}" ${x === m ? 'selected' : ''}>${esc(monthName(x))}</option>`).join('')}</select>
+          <button class="btn" type="button" id="rprint">Print or save PDF</button></div></div>
+        <p style="margin:0;font-size:16px">${esc(headline)}</p>
+      </div>
+      <div class="cards">
+        <div class="stat"><p class="k">Tasks finished</p><p class="v">${done.length}</p><p class="s">${pl(added.length, 'new task')} came in</p></div>
+        <div class="stat"><p class="k">Average time to finish</p><p class="v">${done.length ? (avg < 1 ? '< 1 day' : avg.toFixed(1) + ' days') : '–'}</p><p class="s">from added to done</p></div>
+        <div class="stat"><p class="k">Done by the due date</p><p class="v">${withDue.length ? Math.round(onTime / withDue.length * 100) + '%' : '–'}</p><p class="s">${onTime} of ${withDue.length} with a due date</p></div>
+        <div class="stat"><p class="k">Payments made</p><p class="v">${esc(money0(paidSum))}</p><p class="s">${pl(paid.length, 'payment')}, ${pl(files, 'file')} attached</p></div>
+        <div class="stat"><p class="k">Still open at month end</p><p class="v">${openEnd.length}</p><p class="s">${lateEnd.length ? `<b style="color:var(--err)">${lateEnd.length} past due</b>` : 'none past due'}</p></div>
+        <div class="stat"><p class="k">Updates posted</p><p class="v">${ups.length}</p><p class="s">by the PA</p></div>
+      </div>
+      <div class="two">
+        <div class="box"><h3>Finished by type</h3>${hbars(types, v => String(v))}</div>
+        <div class="box"><h3>Paid by type</h3>${hbars(Object.entries(payType).sort((a, b) => b[1] - a[1]), money0)}</div>
+      </div>
+      <div class="box">
+        <h3>Summary of the month</h3>
+        <p class="lede" style="margin:0 0 8px">${me.owner ? 'Your PA can write a short summary here: highlights, what is stuck, what is coming up. You can add to it too.' : 'Write a short summary for Joshua: highlights, what is stuck, what is coming up next month.'}</p>
+        <textarea class="in" id="rnote" rows="5" maxlength="5000" aria-label="Summary of the month">${esc(note)}</textarea>
+        <div class="row noprint" style="margin-top:8px"><button class="btn primary" type="button" id="rsave">Save summary</button><span class="fine" style="margin:0" id="rinfo">${rec && rec.at ? 'Last saved by ' + esc(rec.name || rec.by) + ' ' + esc(ago(rec.at)) : ''}</span></div>
+      </div>
+      <div class="two">
+        <div class="box"><h3>Finished (${done.length})</h3>${dt.length ? `<ul class="rlist">${dt.map(t => { const lw = lastWords(t); return `<li data-open="${esc(t.id)}" style="cursor:pointer"><div>${esc(t.title)}</div>
+          <div class="rs">${esc(t.cat || 'Other')} · done ${esc(fmtDay(isoDay(new Date(t.doneAt))))}, took ${pl(Math.max(0, Math.round((new Date(t.doneAt) - new Date(t.createdAt)) / 864e5)), 'day')}${num(t.amount) ? ' · ' + esc(money0(t.amount)) : ''}${lw ? ' · “' + esc(lw.text.slice(0, 90)) + (lw.text.length > 90 ? '…' : '') + '”' : ''}</div></li>`; }).join('')}</ul>` : '<p class="empty">No tasks finished this month.</p>'}</div>
+        <div class="box"><h3>Still open (${openEnd.length})</h3>${openEnd.length ? `<ul class="rlist">${openEnd.sort((a, b) => String(a.due || '9999').localeCompare(String(b.due || '9999'))).map(t => `<li data-open="${esc(t.id)}" style="cursor:pointer"><div>${esc(t.title)}</div>
+          <div class="rs">${esc(stName(t.status === 'done' ? 'doing' : t.status))} · ${esc(t.cat || 'Other')}${t.due ? ' · due ' + esc(fmtDay(t.due)) : ''}</div></li>`).join('')}</ul>` : '<p class="empty">Nothing open.</p>'}</div>
+      </div>`;
+    $('#rm').onchange = e => { recapMonth = e.target.value; drawRecap(); };
+    $('#rprint').onclick = () => window.print();
+    $('#rnote').oninput = e => { recapDraft[m] = e.target.value; };
+    $('#rsave').onclick = async () => {
+      const b = $('#rsave'); b.disabled = true;
+      const doc = { note: $('#rnote').value.trim(), by: me.email, name: me.name, at: new Date().toISOString() };
+      try { await rcol.doc(m).set(doc); recaps[m] = doc; delete recapDraft[m]; $('#rinfo').textContent = 'Saved'; }
+      catch (x) { $('#rinfo').textContent = 'Not saved: ' + (x.code || x.message); }
+      b.disabled = false;
+    };
+    listen($('#v-recap'));
+    if (!(m in recaps)) {
+      recaps[m] = null;
+      rcol.doc(m).get().then(d => { recaps[m] = d.exists ? d.data() : null; if (view === 'recap' && recapMonth === m && !(m in recapDraft)) drawRecap(); }).catch(() => { /* rules not published yet */ });
+    }
   }
 })();
 </script>
