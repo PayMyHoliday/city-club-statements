@@ -18,7 +18,7 @@ window.PIN_EMAILS = ['josh@thehappyhomeza.com', 'john@thehappyhomeza.com', 'layl
 // Tiles for a person who has no Team access entry yet (by tile id). The Team page overrides this.
 // Word of the day card on the home page (and the word/ page link) is shown only to these people.
 window.WORD_EMAILS = ['josh@thehappyhomeza.com'];
-window.DEFAULT_ACCESS = { 'layla@thehappyhomeza.com': ['statements'] };
+window.DEFAULT_ACCESS = { 'layla@thehappyhomeza.com': ['statements'], 'faaria@boasouthafrica.com': [] };
 
 // 2) The business tiles. To change where a tile goes, edit its url; it goes live when merged to main.
 //    id: a short name used on the Team page; don't change it once people have access.
@@ -26,7 +26,7 @@ window.DEFAULT_ACCESS = { 'layla@thehappyhomeza.com': ['statements'] };
 //    The round picture is the site's own favicon (found automatically from its url).
 //    To use a different picture, add icon: 'https://.../logo.png' to that tile.
 //    links: [{ label, url }, ...] = show buttons on the tile instead of one link (e.g. website + admin).
-//    A url like 'pa/' is a page on this site (the Executive PA task board lives in landing/pa/).
+//    A url like 'pa/' is a page on this site (Josh's Desk, the PA task board, lives in landing/pa/).
 //    back: true = this app shows a "City Club Ops" back button (Netlify snippet), but only in
 //    browsers that opened it from these tiles (the tile adds ?from=cco to the link).
 window.CITY_CLUB_APPS = [
@@ -36,14 +36,14 @@ window.CITY_CLUB_APPS = [
   { id: 'statements', name: 'Owner Statements', tag: 'OS', blurb: 'Hotel owner statements and monthly payouts',          url: 'https://cityclubpayouts.netlify.app', back: true, icon: 'icons/hotel.png', accent: '#DF81FF' },
   { id: 'hotel', name: 'City Club Hotel', tag: 'Hotel', blurb: 'Hotel website (cityclubhotels.co.za)',      url: 'https://cityclubhotels.co.za', accent: '#7C5CFF' },
   { id: 'builder', name: 'City Club Hotel Builder', tag: 'HB', blurb: 'Hotel builder', url: 'https://cityclubhotelbuilder.netlify.app', accent: '#2BB673' },
-  { id: 'pa', name: 'Executive PA', tag: 'PA', blurb: 'Admin tasks and mini projects for the PA', url: 'pa/', icon: 'icons/pa.png', accent: '#A63FD6' },
+  { id: 'pa', name: "Josh's Desk", tag: 'JD', blurb: 'Tasks, invoices and payments, taken care of.', url: 'pa/', icon: 'icons/pa.png', accent: '#A63FD6' },
   { id: 'km', name: 'KM Furniture',    tag: 'KM',    blurb: 'City Club Interiors shop and back office',      url: 'https://cityclubinteriors.co.za', accent: '#F5B544',
     links: [{ label: 'Admin login', url: 'https://cityclubinteriors.co.za/admin' }, { label: 'Website', url: 'https://cityclubinteriors.co.za' }] },
   { id: 'boa', name: 'BOA Beauty Bar', tag: 'BOA', blurb: 'Partner salons: bookings and staff app',          url: 'https://www.boabeautybar.com', accent: '#E58FA8',
     links: [{ label: 'Staff app', url: 'https://staff.boasouthafrica.com' }, { label: 'Website', url: 'https://www.boabeautybar.com' }] }
 ];
 
-// Executive PA board (pa/): ONLY these people can open it (Joshua, 2026-12-03). They sign in with Google using
+// Josh's Desk (PA board, pa/): ONLY these people can open it (Joshua, 2026-12-03). They sign in with Google using
 // this exact email. Anyone else, owners included, does not see the tile. Must match paTeam() in the Firestore rules.
 window.PA_EMAILS = ['josh@boasouthafrica.com', 'faaria@boasouthafrica.com', 'jacques@boasouthafrica.com', 'theresa@boasouthafrica.com'];
 // Of those, who runs the board (can edit or delete any task). Must match paBoss() in the Firestore rules.
