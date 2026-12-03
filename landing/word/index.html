@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" href="../favicon.png">
+<title>Word a Day</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+.home{display:inline-flex;align-items:center;gap:6px;font:600 14px Figtree,sans-serif;color:var(--ink);text-decoration:none;margin-bottom:10px}
+
+/* VOICE everyday, learning
+   IDEA a tear-off page-a-day desk calendar where each sheet is a dictionary entry
+   PICTURE the calendar sheet itself, bound at the top, with the word huge on it
+   COLOUR marigold field, white paper, near-black ink, one deep indigo for pronunciation and favourites
+   TYPE DM Serif Display for the word + Figtree for text
+   LAYOUT laptop: sheet left (wide), past words and favourites column right; phone: sheet then lists */
+:root{color-scheme:light dark;--field:light-dark(#f4b400,#2a2140);--paper:light-dark(#ffffff,#16121f);--ink:light-dark(#17140f,#f3efe6);--soft:light-dark(#5c564b,#b9b2c6);--line:light-dark(#e7e1d4,#3a3150);--acc:light-dark(#3b2bb3,#c9b8ff);--ring:light-dark(#d89a00,#5a4a86)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--field);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+h1{font:400 clamp(32px,5vw,48px)/1.05 "DM Serif Display",Georgia,serif;letter-spacing:-.02em;margin:0}
+.nav{display:flex;gap:8px;flex-wrap:wrap}
+button{font:600 15px Figtree,sans-serif;color:var(--ink);background:var(--paper);border:1.5px solid var(--ink);border-radius:999px;min-height:44px;padding:0 18px;cursor:pointer}
+button:hover{background:color-mix(in srgb,var(--paper) 80%,var(--field))}
+button:active{transform:translateY(1px)}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+.grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:28px;align-items:start}
+.sheet{position:relative;background:var(--paper);border-radius:6px 6px 14px 14px;padding:56px clamp(22px,4vw,56px) 40px;box-shadow:0 2px 0 var(--ring),0 6px 0 -2px var(--paper),0 8px 0 var(--ring),0 12px 0 -4px var(--paper),0 14px 0 var(--ring)}
+.binding{position:absolute;left:0;right:0;top:0;height:34px;background:var(--ink);border-radius:6px 6px 0 0;display:flex;justify-content:space-around;align-items:center;padding:0 10%}
+.binding i{width:14px;height:14px;border-radius:50%;background:var(--field)}
+.date{display:flex;align-items:baseline;gap:14px;border-bottom:1.5px solid var(--line);padding-bottom:12px;margin-top:6px}
+.day{font:400 64px/1 "DM Serif Display",serif;color:var(--soft)}
+.date span{color:var(--soft);font-weight:600}
+.word{font:400 clamp(52px,9vw,104px)/1 "DM Serif Display",serif;letter-spacing:-.02em;margin:28px 0 8px;overflow-wrap:anywhere}
+.meta{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;font-size:18px}
+.pron{color:var(--acc);font-weight:700}
+.pos{font-style:italic;font-family:"DM Serif Display",serif;font-size:20px;color:var(--soft)}
+.say{min-height:40px;padding:0 14px;font-size:14px}
+.def{font-size:clamp(19px,2.2vw,23px);line-height:1.45;margin:26px 0 0;max-width:34em}
+.ex{margin:22px 0 0;padding:16px 20px;border-left:4px solid var(--field);background:color-mix(in srgb,var(--field) 12%,var(--paper));font-size:17px;max-width:38em}
+.ex b{color:var(--acc)}
+.syn{margin-top:18px;color:var(--soft)}
+.syn strong{color:var(--ink)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:28px}
+.more{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.more:hover{background:color-mix(in srgb,var(--ink) 85%,var(--field))}
+.fav.on{background:var(--acc);border-color:var(--acc);color:var(--paper)}
+aside{display:grid;gap:20px}
+.panel{background:var(--paper);border-radius:14px;padding:20px 22px}
+.panel h2{font:400 26px/1.1 "DM Serif Display",serif;margin:0 0 10px}
+.list{list-style:none;margin:0;padding:0}
+.list li{border-top:1px solid var(--line)}
+.list li:first-child{border-top:0}
+.list button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;gap:12px;width:100%;padding:10px 0;cursor:pointer;min-height:44px;align-items:center}
+.list button:hover .w{color:var(--acc)}
+.list button:focus-visible{outline:3px solid var(--acc)}
+.w{font:400 21px/1.1 "DM Serif Display",serif}
+.d{color:var(--soft);font-size:14px;white-space:nowrap}
+.list li.cur .w{color:var(--acc)}
+.empty{color:var(--soft);font-size:15px;margin:0}
+.note{color:color-mix(in srgb,var(--ink) 75%,var(--field));font-size:14px;margin:24px 0 0}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.day{font-size:48px}.sheet{padding-top:50px}}
+@media(prefers-reduced-motion:no-preference){.sheet.flip{animation:flip .35s ease-out}@keyframes flip{from{transform:translateY(-10px) rotate(-1deg);opacity:.2}to{transform:none;opacity:1}}}
+</style>
+
+</head>
+<body>
+<div class="band"><div class="wrap">
+<a class="home" href="../">‹ City Club Ops</a>
+<header>
+<h1>Word a Day</h1>
+<div class="nav"><button id="prev">‹ Yesterday</button><button id="today">Today</button><button id="next">Tomorrow ›</button></div>
+</header>
+<div class="grid">
+<article class="sheet" id="sheet">
+<div class="binding"><i></i><i></i><i></i><i></i><i></i></div>
+<div class="date"><div class="day" id="day"></div><span id="dateline"></span></div>
+<div class="word" id="word"></div>
+<div class="meta"><span class="pron" id="pron"></span><span class="pos" id="pos"></span><button class="say" id="say">Hear it</button></div>
+<p class="def" id="def"></p>
+<p class="ex" id="ex"></p>
+<p class="syn" id="syn"></p>
+<div class="actions"><button class="more" id="more">Learn another word →</button><button class="fav" id="fav">☆ Save to favourites</button></div>
+</article>
+<aside>
+<section class="panel"><h2>Recent words</h2><ul class="list" id="past"></ul></section>
+<section class="panel"><h2>Favourites</h2><ul class="list" id="favs"></ul></section>
+<section class="panel"><h2>Extra words learned</h2><ul class="list" id="extras"></ul></section>
+</aside>
+</div>
+<p class="note">A new word every day at midnight, from a list of 123 words chosen for clear, articulate speech. Want more? Use “Learn another word” as often as you like; it picks words you haven't seen yet. Favourites and extra words are kept in this browser.</p>
+</div></div>
+
+<script src="words.js"></script>
+<script>
+{
+const {W,DAY,START,wordFor,todayIdx,dateFor}=window.WOD;
+const fmt=(d,o)=>d.toLocaleDateString(undefined,Object.assign({timeZone:'UTC'},o));
+let favs=[];try{favs=JSON.parse(localStorage.getItem('wad-favs')||'[]')}catch(e){}
+const saveFavs=()=>{try{localStorage.setItem('wad-favs',JSON.stringify(favs))}catch(e){}};
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let cur=todayIdx(),extra=null;
+let extras=[];try{extras=JSON.parse(localStorage.getItem('wad-extra')||'[]')}catch(e){}
+const saveExtras=()=>{try{localStorage.setItem('wad-extra',JSON.stringify(extras))}catch(e){}};
+const shown=()=>extra!==null?W[extra]:wordFor(cur);
+function pickExtra(){const t=todayIdx(),seen=new Set(extras);for(let i=t;i>t-60;i--)seen.add(wordFor(i)[0]);if(extra!==null)seen.add(W[extra][0]);let pool=W.map((x,i)=>i).filter(i=>!seen.has(W[i][0]));if(!pool.length)pool=W.map((x,i)=>i).filter(i=>W[i][0]!==wordFor(t)[0]&&i!==extra);return pool[Math.floor(Math.random()*pool.length)]}
+const $=id=>document.getElementById(id);
+function highlight(ex,w){const stem=w.replace(/(e|y)$/,'').slice(0,Math.max(4,w.length-3));const re=new RegExp('\\b('+stem.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\w*)','i');return esc(ex).replace(re,'<b>$1</b>')}
+function render(anim){
+  const t=todayIdx();if(cur>t)cur=t;
+  const [w,p,pos,def,ex,syn]=shown(),d=dateFor(extra!==null?t:cur);
+  $('day').textContent=fmt(d,{day:'numeric'});
+  $('dateline').textContent=extra!==null?'Extra word · '+extras.length+' learned so far':(cur===t?'Today · ':'')+fmt(d,{weekday:'long'})+', '+fmt(d,{month:'long',year:'numeric'});
+  $('word').textContent=w;$('pron').textContent=p;$('pos').textContent=pos;$('def').textContent=def;
+  $('ex').innerHTML=highlight(ex,w);
+  $('syn').innerHTML='<strong>Similar:</strong> '+esc(syn);
+  const on=favs.includes(w);$('fav').classList.toggle('on',on);$('fav').textContent=on?'★ In your favourites':'☆ Save to favourites';
+  $('next').disabled=extra===null&&cur>=t;$('today').disabled=extra===null&&cur===t;
+  $('extras').innerHTML=extras.length?extras.slice().reverse().map(f=>`<li class="${extra!==null&&W[extra][0]===f?'cur':''}"><button data-w="${esc(f)}"><span class="w">${esc(f)}</span><span class="d">${esc((W.find(x=>x[0]===f)||['','',''])[2])}</span></button></li>`).join(''):'<li><p class="empty">Tap “Learn another word” to go beyond today’s word.</p></li>';
+  let past='';for(let i=t;i>t-10;i--){const [pw]=wordFor(i);past+=`<li class="${extra===null&&i===cur?'cur':''}"><button data-i="${i}"><span class="w">${esc(pw)}</span><span class="d">${i===t?'Today':fmt(dateFor(i),{day:'numeric',month:'short'})}</span></button></li>`}
+  $('past').innerHTML=past;
+  $('favs').innerHTML=favs.length?favs.map(f=>{const k=W.findIndex(x=>x[0]===f);return `<li><button data-w="${esc(f)}"><span class="w">${esc(f)}</span><span class="d">${esc(W[k]?W[k][2]:'')}</span></button></li>`}).join(''):'<li><p class="empty">Tap “Save to favourites” on a word to keep it here.</p></li>';
+  if(anim){const sh=$('sheet');sh.classList.remove('flip');void sh.offsetWidth;sh.classList.add('flip')}
+}
+let favView=null;
+$('prev').onclick=()=>{if(extra!==null){extra=null;cur=todayIdx()}else cur--;render(1)};
+$('next').onclick=()=>{if(extra!==null){extra=null;cur=todayIdx()}else cur++;render(1)};
+$('today').onclick=()=>{extra=null;cur=todayIdx();render(1)};
+$('past').onclick=e=>{const b=e.target.closest('button');if(b){extra=null;cur=+b.dataset.i;render(1)}};
+const openWord=w=>{const t=todayIdx();for(let i=t;i>t-60;i--){if(wordFor(i)[0]===w){extra=null;cur=i;render(1);return}}const k=W.findIndex(x=>x[0]===w);if(k>=0){extra=k;render(1)}};
+$('favs').onclick=e=>{const b=e.target.closest('button');if(b)openWord(b.dataset.w)};
+$('extras').onclick=e=>{const b=e.target.closest('button');if(b)openWord(b.dataset.w)};
+$('more').onclick=()=>{extra=pickExtra();const w=W[extra][0];if(!extras.includes(w)){extras.push(w);saveExtras()}render(1)};
+$('fav').onclick=()=>{const w=shown()[0];favs=favs.includes(w)?favs.filter(x=>x!==w):[w,...favs];saveFavs();render(0)};
+$('say').onclick=()=>{try{const u=new SpeechSynthesisUtterance(shown()[0]);u.rate=.85;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){$('say').disabled=true}};
+if(!('speechSynthesis' in window))$('say').hidden=true;
+document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')$('prev').click();if(e.key==='ArrowRight'&&!$('next').disabled)$('next').click()});
+render(0);
+setInterval(()=>{const t=todayIdx();if(t!==window._t){if(window._t!==undefined&&cur===window._t){cur=t;render(1)}window._t=t}},60000);window._t=todayIdx();
+}
+</script>
+
+</body>
+</html>
