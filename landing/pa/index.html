@@ -131,6 +131,8 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
 @media (max-width: 860px) { .extra { grid-template-columns: 1fr 1fr; } }
 .attach { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .attach input { display: none; }
+.asbar { background: #1d1b22; color: #fff; border-radius: 14px; padding: 12px 16px; margin: 0 0 16px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: 14px; }
+.asbar .btn { background: #fff; color: #1d1b22; }
 .quick { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
 .btn.big { padding: 12px 18px; font-size: 15px; }
 .picked { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
@@ -334,7 +336,14 @@ table.t tbody tr:hover td { background: var(--panel2); }
   auth.onAuthStateChanged(async user => {
     if (unsub) { unsub(); unsub = null; }
     if (!user) { location.replace('../'); return; }
-    const w = await whoAmI(user);
+    let w = await whoAmI(user);
+    // "View as" from the Team page: an owner sees the board exactly as that person does, read-only.
+    const asEm = low(new URLSearchParams(location.search).get('as') || '');
+    if (asEm && w && (w.owner || (window.OWNER_EMAILS || []).map(low).includes(low(user.email)))) {
+      if (!PA_PEOPLE.includes(asEm)) { $('#app').innerHTML = `<p class="loading">${esc(asEm)} cannot open Josh's Desk. Only ${esc(PA_PEOPLE.join(', '))} can.</p>`; return; }
+      w = await whoAmI({ email: asEm, emailVerified: true, displayName: new URLSearchParams(location.search).get('name') || '' });
+      startPreview(w);
+    }
     if (!w) { $('#app').innerHTML = `<p class="loading">This board is only for ${esc(PA_PEOPLE.join(', '))}. Sign out on the home page and sign in with Google using one of those emails.</p>`; return; }
     me = w;
     seen = store.get(SEEN()) || {};
@@ -354,6 +363,21 @@ table.t tbody tr:hover td { background: var(--panel2); }
       $('#board').innerHTML = `<p class="loading">Could not load the tasks (${esc(err.code || 'error')}). The database rules may not be published yet.</p>`;
     });
   });
+
+  // ---------- preview (View as) ----------
+  let PREVIEW = false;
+  function startPreview(w) {
+    PREVIEW = true;
+    const no = () => Promise.reject(new Error('this is a preview of ' + w.name + "'s view, nothing is saved"));
+    const F = firebase.firestore;
+    [F.CollectionReference && F.CollectionReference.prototype, F.DocumentReference && F.DocumentReference.prototype].forEach(pr => {
+      if (!pr) return; ['add', 'set', 'update', 'delete'].forEach(k => { if (pr[k]) pr[k] = no; });
+    });
+    const bar = document.createElement('div');
+    bar.className = 'asbar';
+    bar.innerHTML = `<span>Viewing as <b>${esc(w.name)}</b> (${esc(w.email)}). This is exactly what ${esc(w.name)} sees. Nothing you do here is saved.</span><a class="btn sm" href="../">Back to my view</a>`;
+    document.querySelector('main.wrap').prepend(bar);
+  }
 
   // ---------- page ----------
   function shell() {
@@ -721,6 +745,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
   const NEW_TITLE = 'New invoice (Claude is reading it)';
   const aiState = {};   // per task: { read, readErr, answer, askErr, busy }
   async function aiCall(body) {
+    if (PREVIEW) throw new Error('Claude is switched off in the preview.');
     const tok = await auth.currentUser.getIdToken();
     const r = await fetch(AI_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: JSON.stringify(body) });
     let j = {}; try { j = await r.json(); } catch (x) { /* not json */ }
