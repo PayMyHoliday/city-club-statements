@@ -213,7 +213,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
   const low = e => String(e || '').toLowerCase();
   const OWNERS = (window.OWNER_EMAILS || []).map(low);
   const PIN_EMAILS = (window.PIN_EMAILS || window.ALLOWED_EMAILS || []).map(low);
-  // Executive PA board: only these people see the PA tile, signed in with Google (config.js PA_EMAILS).
+  // Josh's Desk (PA board): only these people see the PA tile, signed in with Google (config.js PA_EMAILS).
   const PA_PEOPLE = (window.PA_EMAILS || []).map(low);
   const paOk = user => !!user && PA_PEOPLE.includes(low(user.email)) && user.emailVerified === true;
   const DEFAULTS = {};
@@ -371,7 +371,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     $('#grid').onclick = e => { const t = e.target.closest('a.tile, a.lbtn'); if (t) store.set(LAST_APP, APPS[+t.dataset.i].name); };
   }
 
-  // Executive PA tile: how many tasks are open, and how many have news since this person last looked.
+  // Josh's Desk (PA board) tile: how many tasks are open, and how many have news since this person last looked.
   async function paCount(user) {
     const chip = $('#pa-count'); if (!chip) return;
     try {
@@ -469,7 +469,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
       const snap = await db.collection('access').get();
       snap.forEach(d => { byEmail[d.id] = { ...d.data(), email: d.id, saved: true }; });
     } catch (x) { $('#team').innerHTML = `<p class="err">Could not load the team (${esc((x && x.code) || 'error')}). Check your connection and try again.</p>`; teamOpen = false; return; }
-    Object.entries(DEFAULTS).forEach(([em, apps]) => { if (!byEmail[em]) byEmail[em] = { email: em, name: em.split('@')[0], kind: 'google', apps, active: true, saved: false }; });
+    Object.entries(DEFAULTS).forEach(([em, apps]) => { if (!byEmail[em]) byEmail[em] = { email: em, name: em.split('@')[0].replace(/^./, c => c.toUpperCase()), kind: 'google', apps, active: true, saved: false }; });
     people = Object.values(byEmail).sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email)));
   }
   const ticks = on => APPS.filter(a => !(a.id === 'pa' && PA_PEOPLE.length)).map(a => `<label class="tick"><input type="checkbox" data-app="${esc(a.id)}" ${on.includes(a.id) ? 'checked' : ''}>${esc(a.name)}</label>`).join('');
@@ -477,7 +477,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     const list = people.length ? people.map((p, i) => `
       <div class="person ${p.active === false ? 'off' : ''}" data-i="${i}">
         <div><div class="nm">${esc(p.name || p.email)}</div>
-          <div class="how">${p.kind === 'code' ? 'Team code ' + esc(String(p.email).slice(0, 4).toUpperCase()) + '-••••-••••' : 'Google or PIN · ' + esc(p.email)}${p.active === false ? ' · paused' : ''}</div></div>
+          <div class="how">${p.kind === 'code' ? 'Team code ' + esc(String(p.email).slice(0, 4).toUpperCase()) + '-••••-••••' : 'Google or PIN · ' + esc(p.email)}${PA_PEOPLE.includes(String(p.email).toLowerCase()) ? " · Josh's Desk always on" : ''}${p.active === false ? ' · paused' : ''}</div></div>
         <div class="acts">
           <button class="btn sm" type="button" data-act="pause">${p.active === false ? 'Turn on' : 'Pause'}</button>
           ${p.kind === 'code' ? '<button class="btn sm" type="button" data-act="recode">New code</button>' : ''}
