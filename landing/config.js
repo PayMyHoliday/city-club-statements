@@ -45,3 +45,6 @@ window.CITY_CLUB_APPS = [
 
 // Executive PA board (pa/): the task types in the Type list. Tick "Executive PA" for your PA on the Team page.
 window.PA_CATEGORIES = ['Lease', 'Traffic fine', 'Property rates', 'Meeting', 'Payment', 'Municipal', 'Insurance', 'Other'];
+// Claude on the PA board: reads invoice photos and PDFs and answers questions about a task.
+// Needs ANTHROPIC_API_KEY set in Netlify (project citycluboperations). Set to false to hide it.
+window.PA_CLAUDE = true;

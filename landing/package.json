@@ -1,0 +1,10 @@
+{
+  "name": "cityclubops-landing",
+  "private": true,
+  "description": "cityclubops.co.za. Static files, plus one Netlify function (netlify/functions/pa-claude.mjs) for the Executive PA board's Claude helper.",
+  "type": "module",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "zod": "^4.6.7"
+  }
+}
