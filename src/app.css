@@ -478,3 +478,7 @@ tr.flash td { background: var(--sel); transition: background 1.5s; }
 .notice-wrap { display: grid; gap: 1px; background: var(--brand); }
 .notice-bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 9px 20px; background: var(--sand); font-size: 13px; }
 @media (max-width: 980px) { .notice-bar { padding: 9px 16px; } .qa #qa-unit, .qa #qa-label { min-width: 0; flex-basis: 100%; } }
+
+/* Sign in with Google (owner only) on the PIN screen */
+.fb-google{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:14px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;font-weight:600}
+.fb-google:hover{background:#f8f9fa}
