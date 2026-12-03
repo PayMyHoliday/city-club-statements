@@ -363,6 +363,8 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
       });
     });
     $('#grid').onclick = e => { const t = e.target.closest('a.tile, a.lbtn'); if (t) store.set(LAST_APP, APPS[+t.dataset.i].name); };
+<<<<<<< HEAD
+=======
   }
 
   // Word of the day card: only for the people listed in WORD_EMAILS (config.js).
@@ -376,6 +378,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
       <div><p class="wod-k">Word of the day</p><p class="wod-w">${esc(w)}</p><p class="wod-m"><b>${esc(p)}</b> · ${esc(pos)}</p></div>
       <div><p class="wod-d">${esc(def)}</p><p class="wod-e">“${esc(ex)}”</p></div>
       <a class="btn wod-go" href="word/">Learn more words →</a>`;
+>>>>>>> origin/main
   }
 
   $('#signout').onclick = () => auth.signOut();
