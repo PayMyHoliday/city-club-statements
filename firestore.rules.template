@@ -72,6 +72,19 @@ service cloud.firestore {
     match /access/{id} {
       allow read: if id == email();
     }
+    // cityclubops.co.za Executive PA board (landing/pa/): the office (owners) can do everything through the
+    // catch-all above. A team member with the 'pa' tile ticked on the Team page can see every task, add her own,
+    // post updates and change the status. She can edit the details only of tasks she added, and never delete.
+    function accessDoc() { return /databases/$(database)/documents/access/$(email()); }
+    function pa() { return email() != '' && exists(accessDoc()) && get(accessDoc()).data.get('active', true) == true && 'pa' in get(accessDoc()).data.get('apps', []); }
+    match /patasks/{id} {
+      allow read: if pa();
+      allow create: if pa() && request.resource.data.createdBy == email() && request.resource.data.updatedBy == email();
+      allow update: if pa() && request.resource.data.updatedBy == email()
+        && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt
+        && (resource.data.createdBy == email()
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updates', 'updatedAt', 'updatedBy', 'updatedName', 'doneAt']));
+    }
     // the email wording set in Email settings (accounts only reads it)
     match /config/mail {
       allow read: if can('email');

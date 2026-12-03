@@ -328,7 +328,8 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     $('#who-first').textContent = name;
     if (user.photoURL) $('#avatar').innerHTML = `<img src="${esc(user.photoURL)}" alt="" referrerpolicy="no-referrer" style="width:100%;height:100%;border-radius:50%;object-fit:cover">`;
     else $('#avatar').textContent = (name || '?').charAt(0);
-    const iconFor = a => a.icon || (a.url ? new URL('/favicon.png', a.url).href : '');
+    const abs = (path, url) => new URL(path, new URL(url, location.href)).href;
+    const iconFor = a => a.icon || (a.url ? abs('/favicon.png', a.url) : '');
     const mine = APPS.map((a, i) => [a, i]).filter(([a]) => acc.owner || (acc.apps || []).includes(a.id));
     $('#homesub').textContent = mine.length ? 'Pick a business to open it. Each one has its own sign-in.' : 'No businesses have been opened for you yet. Ask the owner to tick them on the Team page.';
     $('#teambtn').classList.toggle('hidden', !acc.owner);
@@ -338,7 +339,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
       const ic = iconFor(a);
       const inner = `
         <div class="thead">
-          <div class="pic" data-ini="${ini}">${ic ? `<img src="${esc(ic)}" alt="" data-alt="${esc(a.url ? new URL('/favicon.ico', a.url).href : '')}">` : ini}</div>
+          <div class="pic" data-ini="${ini}">${ic ? `<img src="${esc(ic)}" alt="" data-alt="${esc(a.url && !a.icon ? abs('/favicon.ico', a.url) : '')}">` : ini}</div>
           ${a.url && !a.links ? '<span class="go" aria-hidden="true">→</span>' : ''}
         </div>
         <div>
@@ -347,6 +348,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
         </div>
         <div class="tfoot">
           ${a.links ? a.links.map(l => `<a class="lbtn" href="${esc(l.url)}" data-i="${i}">${esc(l.label)}</a>`).join('') + (last === a.name ? '<span class="chip last">Last opened</span>' : '')
+            : a.id === 'pa' ? '<span class="chip live" id="pa-count">Open</span>' + (last === a.name ? '<span class="chip last">Last opened</span>' : '')
             : a.url ? '<span class="chip live">Open</span>' + (last === a.name ? '<span class="chip last">Last opened</span>' : '') : '<span class="chip">Link coming soon</span>'}
         </div>`;
       if (a.links) return `<div class="tile" style="--a:${esc(a.accent || '#DF81FF')}">${inner}</div>`;
@@ -362,7 +364,26 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
         else { const p = img.parentElement; p.textContent = p.dataset.ini; }
       });
     });
+    paCount(user);
     $('#grid').onclick = e => { const t = e.target.closest('a.tile, a.lbtn'); if (t) store.set(LAST_APP, APPS[+t.dataset.i].name); };
+  }
+
+  // Executive PA tile: how many tasks are open, and how many have news since this person last looked.
+  async function paCount(user) {
+    const chip = $('#pa-count'); if (!chip) return;
+    try {
+      const snap = await db.collection('patasks').get();
+      let seen = {}; try { seen = JSON.parse(localStorage.getItem('pa-seen-' + low(user.email)) || '{}') || {}; } catch (x) { /* fine */ }
+      let openN = 0, newN = 0;
+      snap.forEach(d => {
+        const t = d.data();
+        if (t.status !== 'done') openN++;
+        if (t.updatedAt && low(t.updatedBy) !== low(user.email) && (!seen[d.id] || seen[d.id] < t.updatedAt)) newN++;
+      });
+      if (!$('#pa-count')) return;
+      chip.textContent = openN ? `${openN} open` : 'All done';
+      if (newN) chip.insertAdjacentHTML('afterend', `<span class="chip last">${newN} new</span>`);
+    } catch (x) { /* rules not published yet: keep "Open" */ }
   }
 
   // Word of the day card: only for the people listed in WORD_EMAILS (config.js).

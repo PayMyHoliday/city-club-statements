@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#ffffff">
+<title>Executive PA</title>
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f6f5fa; --panel: #ffffff; --panel2: #f3f2f7; --line: #e7e5ee;
+  --ink: #16151a; --muted: #6b6878; --orchid: #a63fd6; --orchid-soft: #f4e8fb; --err: #d33b3b;
+  --todo: #6b6878; --doing: #2f6fe0; --waiting: #d98a00; --done: #1f9a6c;
+  --shadow: 0 1px 2px rgba(22,21,26,.04), 0 6px 20px rgba(22,21,26,.06);
+  color-scheme: light;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+.hidden { display: none !important; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.btn { appearance: none; border: 1px solid var(--line); background: var(--panel); cursor: pointer; font-weight: 600; border-radius: 999px; padding: 8px 16px; font-size: 14px; }
+.btn:hover { background: var(--panel2); }
+.btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+.btn.primary:hover { background: #2c2a33; }
+.btn.danger { color: var(--err); }
+.btn:disabled { opacity: .6; cursor: wait; }
+.btn:focus-visible, .task:focus-visible, .in:focus-visible { outline: 3px solid var(--orchid); outline-offset: 2px; }
+
+.bar { position: sticky; top: 0; z-index: 5; background: rgba(255,255,255,.9); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--line); }
+.top { max-width: 1320px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.home { color: var(--ink); text-decoration: none; font-weight: 600; font-size: 14px; white-space: nowrap; }
+.who { color: var(--muted); font-size: 13px; text-align: right; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 0 16px 48px; }
+.head { display: flex; align-items: end; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin: 26px 0 16px; }
+h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spacing: -.5px; }
+.lede { color: var(--muted); margin: 4px 0 0; font-size: 14px; }
+.tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.in { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 15px; }
+.in:focus { outline: none; border-color: var(--orchid); box-shadow: 0 0 0 4px var(--orchid-soft); }
+.tools .in { width: auto; padding: 8px 12px; font-size: 14px; border-radius: 999px; }
+#q { width: 200px; }
+
+/* Quick add */
+.add { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 14px; box-shadow: var(--shadow); margin: 0 0 18px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 160px 150px auto auto; gap: 10px; align-items: center; }
+.add .more { grid-column: 1 / -1; }
+.urgent { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.urgent input { width: 18px; height: 18px; accent-color: var(--err); margin: 0; }
+@media (max-width: 860px) { .add { grid-template-columns: 1fr 1fr; } .add #a-title { grid-column: 1 / -1; } .add .btn.primary { justify-self: end; } }
+
+/* Status tabs (phone) */
+.tabs { display: none; gap: 6px; overflow-x: auto; margin: 0 0 12px; padding-bottom: 2px; }
+.tabs button { flex: none; border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 7px 12px; font-weight: 600; font-size: 13px; cursor: pointer; }
+.tabs button[aria-pressed=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+/* Board */
+.board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.col { background: var(--panel2); border-radius: 18px; padding: 10px; min-height: 160px; border: 2px solid transparent; transition: border-color .12s; }
+.col.over { border-color: var(--orchid); background: var(--orchid-soft); }
+.colh { display: flex; align-items: center; gap: 8px; padding: 4px 6px 10px; font-weight: 700; font-size: 14px; }
+.colh i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+.colh span { margin-left: auto; color: var(--muted); font-weight: 600; font-size: 13px; }
+.list { display: grid; gap: 8px; }
+.empty { color: var(--muted); font-size: 13px; padding: 10px 6px; margin: 0; }
+.task { position: relative; display: block; width: 100%; text-align: left; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--c, var(--line)); border-radius: 14px; padding: 11px 12px; cursor: pointer; box-shadow: 0 1px 2px rgba(22,21,26,.04); }
+.task:hover { border-color: #d6d3e0; border-left-color: var(--c); box-shadow: var(--shadow); }
+.task.dragging { opacity: .5; }
+.task .t { font-weight: 600; font-size: 14px; margin: 0 0 6px; overflow-wrap: anywhere; padding-right: 14px; }
+.meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.chip { display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--panel2); color: var(--muted); white-space: nowrap; }
+.chip.cat { background: var(--orchid-soft); color: #7d2aa6; }
+.chip.late { background: #fde8e8; color: var(--err); }
+.chip.soon { background: #fff3dc; color: #95600a; }
+.chip.urg { background: var(--err); color: #fff; }
+.last { margin: 7px 0 0; font-size: 12.5px; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.last b { color: var(--ink); font-weight: 600; }
+.dot { position: absolute; top: 12px; right: 11px; width: 9px; height: 9px; border-radius: 50%; background: var(--orchid); box-shadow: 0 0 0 3px var(--orchid-soft); }
+.older { margin: 6px 0 0; width: 100%; }
+@media (max-width: 860px) {
+  .tabs { display: flex; }
+  .board { grid-template-columns: 1fr; }
+  .board .col { display: none; }
+  .board .col.show { display: block; }
+  .board .col .colh { display: none; }
+  #q { width: 140px; }
+}
+
+/* Drawer */
+.shade { position: fixed; inset: 0; background: rgba(22,21,26,.32); z-index: 20; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100%); background: var(--panel); z-index: 21; display: flex; flex-direction: column; box-shadow: -10px 0 40px rgba(22,21,26,.15); }
+.dh { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.dh h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.db { padding: 16px 18px 24px; overflow-y: auto; flex: 1; }
+.x { width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 18px; line-height: 1; flex: none; }
+.lab { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin: 14px 0 6px; }
+.notes { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; font-size: 14.5px; }
+.notes a { color: var(--orchid); }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.seg button { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 9px 4px; font-weight: 600; font-size: 13px; cursor: pointer; }
+.seg button[aria-pressed=true] { background: var(--c); border-color: var(--c); color: #fff; }
+@media (max-width: 420px) { .seg { grid-template-columns: 1fr 1fr; } }
+.feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.feed li { background: var(--panel2); border-radius: 12px; padding: 9px 12px; font-size: 14px; }
+.feed li.sys { background: transparent; padding: 0 12px; color: var(--muted); font-size: 12.5px; }
+.feed .by { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+.feed .by b { color: var(--ink); }
+.feed .tx { white-space: pre-wrap; overflow-wrap: anywhere; }
+.say { display: grid; gap: 8px; margin-top: 12px; }
+.say textarea { min-height: 70px; resize: vertical; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.err { color: var(--err); font-size: 13px; min-height: 18px; margin: 4px 0 0; }
+.fine { color: var(--muted); font-size: 12px; margin: 16px 0 0; }
+.loading { padding: 60px 0; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="bar"><div class="top">
+  <a class="home" href="../">‹ City Club Ops</a>
+  <div class="who" id="who"></div>
+</div></div>
+<main class="wrap">
+  <div class="head">
+    <div><h1 id="h1">Executive PA</h1><p class="lede" id="lede">Admin tasks and mini projects</p></div>
+    <div class="tools">
+      <input class="in" id="q" type="search" placeholder="Search tasks" aria-label="Search tasks">
+      <select class="in" id="fcat" aria-label="Filter by type"><option value="">All types</option></select>
+    </div>
+  </div>
+  <div id="app"><p class="loading">Loading the board…</p></div>
+</main>
+
+<script src="../config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@12.19.0/firebase-app-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@12.19.0/firebase-auth-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@12.19.0/firebase-firestore-compat.js"></script>
+<script>
+(function () {
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const low = e => String(e || '').toLowerCase();
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* fine */ } }
+  };
+  const OWNERS = (window.OWNER_EMAILS || []).map(low);
+  const TEAM_DOMAIN = 'team.cityclubops.co.za';
+  const STATUSES = [
+    { id: 'todo', name: 'To do', c: 'var(--todo)' },
+    { id: 'doing', name: 'In progress', c: 'var(--doing)' },
+    { id: 'waiting', name: 'Waiting on someone', c: 'var(--waiting)' },
+    { id: 'done', name: 'Done', c: 'var(--done)' }
+  ];
+  const stName = id => (STATUSES.find(s => s.id === id) || STATUSES[0]).name;
+  const stColor = id => (STATUSES.find(s => s.id === id) || STATUSES[0]).c;
+  const CATS = window.PA_CATEGORIES || ['Lease', 'Traffic fine', 'Property rates', 'Meeting', 'Payment', 'Municipal', 'Insurance', 'Other'];
+  const DONE_DAYS = 14;
+
+  firebase.initializeApp(window.FIREBASE_CONFIG);
+  const auth = firebase.auth();
+  const db = firebase.firestore();
+  const col = db.collection('patasks');
+
+  let me = { email: '', name: '', owner: false };
+  let tasks = [], open = null, tab = 'todo', showOld = false, unsub = null;
+  const SEEN = () => 'pa-seen-' + me.email;
+  let seen = {};
+
+  // ---------- helpers ----------
+  const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+  const dayDiff = iso => Math.round((new Date(iso + 'T00:00:00') - today()) / 864e5);
+  function dueChip(t) {
+    if (!t.due || t.status === 'done') return t.due ? `<span class="chip">Due ${esc(fmtDay(t.due))}</span>` : '';
+    const n = dayDiff(t.due);
+    if (n < 0) return `<span class="chip late">${-n === 1 ? '1 day' : -n + ' days'} late</span>`;
+    if (n === 0) return '<span class="chip late">Due today</span>';
+    if (n <= 3) return `<span class="chip soon">Due ${n === 1 ? 'tomorrow' : 'in ' + n + ' days'}</span>`;
+    return `<span class="chip">Due ${esc(fmtDay(t.due))}</span>`;
+  }
+  const fmtDay = iso => new Date(iso + 'T00:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
+  function ago(iso) {
+    const s = (Date.now() - new Date(iso)) / 1000;
+    if (s < 60) return 'just now';
+    if (s < 3600) return Math.floor(s / 60) + ' min ago';
+    if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+    if (s < 7 * 86400) return Math.floor(s / 86400) + (s < 172800 ? ' day ago' : ' days ago');
+    return new Date(iso).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+  const linkify = s => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  const isNew = t => t.updatedAt && t.updatedBy && low(t.updatedBy) !== me.email && (!seen[t.id] || seen[t.id] < t.updatedAt);
+  function markSeen(t) { if (!t) return; seen[t.id] = t.updatedAt || new Date().toISOString(); store.set(SEEN(), seen); }
+  const lastWords = t => [...(t.updates || [])].reverse().find(u => u.text);
+  function entry(text, extra) { return { at: new Date().toISOString(), by: me.email, name: me.name, text: text || '', ...(extra || {}) }; }
+  function stamp() { return { updatedAt: new Date().toISOString(), updatedBy: me.email, updatedName: me.name }; }
+
+  // ---------- sign in check (same sign-in as the landing page) ----------
+  async function whoAmI(user) {
+    const em = low(user.email);
+    if (OWNERS.includes(em)) return { email: em, name: (user.displayName || em.split('@')[0]).split(' ')[0], owner: true };
+    try {
+      const d = await db.collection('access').doc(em).get();
+      const a = d.exists ? d.data() : null;
+      if (a && a.active !== false && (a.apps || []).includes('pa')) return { email: em, name: (a.name || user.displayName || em.split('@')[0]).split(' ')[0], owner: false };
+    } catch (x) { /* fall through */ }
+    return null;
+  }
+  auth.onAuthStateChanged(async user => {
+    if (unsub) { unsub(); unsub = null; }
+    if (!user) { location.replace('../'); return; }
+    const w = await whoAmI(user);
+    if (!w) { $('#app').innerHTML = '<p class="loading">This board has not been opened for you. Ask the owner to tick Executive PA for you on the Team page.</p>'; return; }
+    me = w;
+    seen = store.get(SEEN()) || {};
+    $('#who').textContent = me.owner ? `${me.name} · owner` : me.name;
+    $('#h1').textContent = me.owner ? 'Executive PA' : `${me.name}'s task board`;
+    $('#lede').textContent = me.owner ? 'Drop admin tasks here. Your PA sees them straight away, posts updates and marks them done.'
+      : 'New tasks appear here by themselves. Move each one along, post an update, and mark it Done when it is finished.';
+    $('#fcat').innerHTML = '<option value="">All types</option>' + CATS.map(c => `<option>${esc(c)}</option>`).join('');
+    shell();
+    unsub = col.onSnapshot(snap => {
+      tasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      draw();
+      if (open) { const t = tasks.find(x => x.id === open); if (t) { drawDrawer(t); markSeen(t); } else closeDrawer(); }
+    }, err => {
+      $('#board').innerHTML = `<p class="loading">Could not load the tasks (${esc(err.code || 'error')}). The database rules may not be published yet.</p>`;
+    });
+  });
+
+  // ---------- page ----------
+  function shell() {
+    $('#app').innerHTML = `
+      <form class="add" id="add" novalidate>
+        <input class="in" id="a-title" maxlength="140" placeholder="${me.owner ? 'New task, e.g. Pay rates for Unit 819' : 'Add a task you are working on'}" aria-label="Task">
+        <select class="in" id="a-cat" aria-label="Type">${CATS.map(c => `<option>${esc(c)}</option>`).join('')}</select>
+        <input class="in" id="a-due" type="date" aria-label="Due date">
+        <label class="urgent"><input type="checkbox" id="a-urg"> Urgent</label>
+        <button class="btn primary" type="submit" id="a-go">Add task</button>
+        <textarea class="in more hidden" id="a-notes" rows="2" maxlength="4000" placeholder="Details, reference numbers, links (optional)" aria-label="Details"></textarea>
+      </form>
+      <div class="tabs" id="tabs" role="group" aria-label="Show tasks"></div>
+      <div class="board" id="board"></div>`;
+    const title = $('#a-title');
+    title.addEventListener('focus', () => $('#a-notes').classList.remove('hidden'));
+    $('#add').onsubmit = async e => {
+      e.preventDefault();
+      const t = title.value.trim();
+      if (!t) { title.focus(); return; }
+      const btn = $('#a-go'); btn.disabled = true;
+      const now = new Date().toISOString();
+      const doc = {
+        title: t, notes: $('#a-notes').value.trim(), cat: $('#a-cat').value, due: $('#a-due').value || '',
+        urgent: $('#a-urg').checked, status: 'todo', createdAt: now, createdBy: me.email, createdName: me.name,
+        updates: [entry('', { kind: 'created' })], ...stamp()
+      };
+      try {
+        const ref = await col.add(doc);
+        markSeen({ id: ref.id, updatedAt: now });
+        title.value = ''; $('#a-notes').value = ''; $('#a-due').value = ''; $('#a-urg').checked = false; $('#a-notes').classList.add('hidden');
+        tab = 'todo';
+      } catch (x) { alert('Could not add the task: ' + (x.code || x.message)); }
+      btn.disabled = false;
+    };
+    $('#q').oninput = draw; $('#fcat').onchange = draw;
+  }
+
+  function filtered() {
+    const q = low($('#q').value.trim()), c = $('#fcat').value;
+    return tasks.filter(t => (!c || t.cat === c) && (!q || low([t.title, t.notes, t.cat, ...(t.updates || []).map(u => u.text)].join(' ')).includes(q)));
+  }
+  function sortTasks(list, st) {
+    if (st === 'done') return list.sort((a, b) => String(b.doneAt || b.updatedAt).localeCompare(String(a.doneAt || a.updatedAt)));
+    return list.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || String(a.due || '9999').localeCompare(String(b.due || '9999')) || String(a.createdAt).localeCompare(String(b.createdAt)));
+  }
+  function card(t) {
+    const lw = lastWords(t);
+    return `<button class="task" type="button" draggable="true" data-id="${esc(t.id)}" style="--c:${stColor(t.status)}">
+      ${isNew(t) ? '<span class="dot" title="New update"></span>' : ''}
+      <p class="t">${esc(t.title)}</p>
+      <div class="meta">${t.urgent && t.status !== 'done' ? '<span class="chip urg">Urgent</span>' : ''}<span class="chip cat">${esc(t.cat || 'Other')}</span>${dueChip(t)}</div>
+      ${lw ? `<p class="last"><b>${esc(lw.name)}:</b> ${esc(lw.text)} · ${esc(ago(lw.at))}</p>` : ''}
+    </button>`;
+  }
+  function draw() {
+    const all = filtered();
+    const cutoff = new Date(Date.now() - DONE_DAYS * 864e5).toISOString();
+    const by = {}; STATUSES.forEach(s => by[s.id] = []);
+    all.forEach(t => (by[t.status] || by.todo).push(t));
+    $('#tabs').innerHTML = STATUSES.map(s => `<button type="button" data-tab="${s.id}" aria-pressed="${tab === s.id}">${s.name} · ${by[s.id].length}</button>`).join('');
+    $('#tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; draw(); } };
+    $('#board').innerHTML = STATUSES.map(s => {
+      let list = sortTasks(by[s.id], s.id), hidden = 0;
+      if (s.id === 'done' && !showOld) { const keep = list.filter(t => String(t.doneAt || t.updatedAt) >= cutoff); hidden = list.length - keep.length; list = keep; }
+      return `<section class="col ${tab === s.id ? 'show' : ''}" data-st="${s.id}" style="--c:${s.c}" aria-label="${s.name}">
+        <div class="colh"><i></i>${s.name}<span>${by[s.id].length}</span></div>
+        <div class="list">${list.map(card).join('') || `<p class="empty">${s.id === 'todo' ? 'Nothing waiting. ' : ''}No tasks here.</p>`}</div>
+        ${hidden ? `<button class="btn older" type="button" data-old="1">Show ${hidden} older</button>` : ''}
+        ${s.id === 'done' && showOld ? '<button class="btn older" type="button" data-old="0">Hide older</button>' : ''}
+      </section>`;
+    }).join('');
+    const board = $('#board');
+    board.onclick = e => {
+      const o = e.target.closest('[data-old]'); if (o) { showOld = o.dataset.old === '1'; draw(); return; }
+      const c = e.target.closest('.task'); if (c) openDrawer(c.dataset.id);
+    };
+    // drag a card to another column (computer)
+    board.ondragstart = e => { const c = e.target.closest('.task'); if (!c) return; e.dataTransfer.setData('text/plain', c.dataset.id); e.dataTransfer.effectAllowed = 'move'; c.classList.add('dragging'); };
+    board.ondragend = e => { const c = e.target.closest('.task'); if (c) c.classList.remove('dragging'); board.querySelectorAll('.over').forEach(x => x.classList.remove('over')); };
+    board.ondragover = e => { const cl = e.target.closest('.col'); if (!cl) return; e.preventDefault(); board.querySelectorAll('.over').forEach(x => x !== cl && x.classList.remove('over')); cl.classList.add('over'); };
+    board.ondrop = e => {
+      const cl = e.target.closest('.col'); if (!cl) return; e.preventDefault(); cl.classList.remove('over');
+      const t = tasks.find(x => x.id === e.dataTransfer.getData('text/plain'));
+      if (t && t.status !== cl.dataset.st) setStatus(t, cl.dataset.st);
+    };
+  }
+
+  // ---------- changes ----------
+  async function setStatus(t, st) {
+    const ch = { status: st, updates: firebase.firestore.FieldValue.arrayUnion(entry('', { kind: 'status', status: st })), ...stamp() };
+    if (st === 'done') ch.doneAt = new Date().toISOString();
+    try { await col.doc(t.id).update(ch); markSeen({ id: t.id, updatedAt: ch.updatedAt }); }
+    catch (x) { alert('Not saved: ' + (x.code || x.message)); }
+  }
+
+  // ---------- task drawer ----------
+  function openDrawer(id) {
+    open = id;
+    const t = tasks.find(x => x.id === id); if (!t) return;
+    if (!$('#drawer')) {
+      document.body.insertAdjacentHTML('beforeend', '<div class="shade" id="shade"></div><aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title"></aside>');
+      $('#shade').onclick = closeDrawer;
+      document.addEventListener('keydown', escClose);
+    }
+    drawDrawer(t); markSeen(t); draw();
+    const f = $('#d-say'); if (f && matchMedia('(min-width: 861px)').matches) f.focus();
+  }
+  function escClose(e) { if (e.key === 'Escape') closeDrawer(); }
+  function closeDrawer() {
+    open = null; editing = false;
+    const d = $('#drawer'), s = $('#shade'); if (d) d.remove(); if (s) s.remove();
+    document.removeEventListener('keydown', escClose);
+  }
+  let editing = false;
+  function feedItem(u) {
+    if (u.kind === 'created') return `<li class="sys">Added by ${esc(u.name)} · ${esc(ago(u.at))}</li>`;
+    if (u.kind === 'status') return `<li class="sys">${esc(u.name)} moved it to <b>${esc(stName(u.status))}</b> · ${esc(ago(u.at))}</li>`;
+    if (u.kind === 'edit') return `<li class="sys">${esc(u.name)} edited the task · ${esc(ago(u.at))}</li>`;
+    return `<li><div class="by"><b>${esc(u.name)}</b> · ${esc(ago(u.at))}</div><div class="tx">${linkify(u.text)}</div></li>`;
+  }
+  function drawDrawer(t) {
+    const d = $('#drawer'); if (!d) return;
+    const draft = $('#d-say') ? $('#d-say').value : '';
+    const canEdit = me.owner || low(t.createdBy) === me.email;
+    if (editing && canEdit) {
+      d.innerHTML = `
+        <div class="dh"><h2 id="d-title">Edit task</h2><button class="btn x" type="button" id="d-x" aria-label="Close">×</button></div>
+        <form class="db" id="d-form" novalidate>
+          <label class="lab" for="e-title">Task</label><input class="in" id="e-title" maxlength="140" value="${esc(t.title)}">
+          <div class="row2">
+            <div><label class="lab" for="e-cat">Type</label><select class="in" id="e-cat">${[...new Set([...CATS, t.cat || 'Other'])].map(c => `<option ${c === t.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+            <div><label class="lab" for="e-due">Due date</label><input class="in" id="e-due" type="date" value="${esc(t.due || '')}"></div>
+          </div>
+          <label class="urgent" style="margin-top:14px"><input type="checkbox" id="e-urg" ${t.urgent ? 'checked' : ''}> Urgent</label>
+          <label class="lab" for="e-notes">Details</label><textarea class="in" id="e-notes" rows="6" maxlength="4000">${esc(t.notes || '')}</textarea>
+          <div class="row" style="margin-top:16px"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="e-cancel">Cancel</button>
+            ${me.owner ? '<button class="btn danger" type="button" id="e-del" style="margin-left:auto">Delete task</button>' : ''}</div>
+          <p class="err" id="e-err" role="alert"></p>
+        </form>`;
+      $('#d-x').onclick = closeDrawer;
+      $('#e-cancel').onclick = () => { editing = false; drawDrawer(t); };
+      $('#d-form').onsubmit = async e => {
+        e.preventDefault();
+        const title = $('#e-title').value.trim(); if (!title) { $('#e-title').focus(); return; }
+        try {
+          await col.doc(t.id).update({ title, cat: $('#e-cat').value, due: $('#e-due').value || '', urgent: $('#e-urg').checked, notes: $('#e-notes').value.trim(),
+            updates: firebase.firestore.FieldValue.arrayUnion(entry('', { kind: 'edit' })), ...stamp() });
+          editing = false;
+        } catch (x) { $('#e-err').textContent = 'Not saved: ' + (x.code || x.message); }
+      };
+      if ($('#e-del')) $('#e-del').onclick = async () => {
+        if (!confirm(`Delete "${t.title}"? This can't be undone.`)) return;
+        try { await col.doc(t.id).delete(); closeDrawer(); } catch (x) { $('#e-err').textContent = 'Not deleted: ' + (x.code || x.message); }
+      };
+      return;
+    }
+    d.innerHTML = `
+      <div class="dh"><h2 id="d-title">${esc(t.title)}</h2><button class="btn x" type="button" id="d-x" aria-label="Close">×</button></div>
+      <div class="db">
+        <div class="meta">${t.urgent && t.status !== 'done' ? '<span class="chip urg">Urgent</span>' : ''}<span class="chip cat">${esc(t.cat || 'Other')}</span>${dueChip(t)}<span class="chip">Added by ${esc(t.createdName || '')} ${esc(ago(t.createdAt))}</span></div>
+        ${t.notes ? `<span class="lab">Details</span><p class="notes">${linkify(t.notes)}</p>` : ''}
+        <span class="lab">Status</span>
+        <div class="seg" id="d-st">${STATUSES.map(s => `<button type="button" data-st="${s.id}" style="--c:${s.c}" aria-pressed="${t.status === s.id}">${s.name}</button>`).join('')}</div>
+        <span class="lab">Updates</span>
+        <ul class="feed">${(t.updates || []).map(feedItem).join('')}</ul>
+        <form class="say" id="d-form">
+          <textarea class="in" id="d-say" aria-label="Post an update" maxlength="2000" placeholder="${me.owner ? 'Add a note or question for your PA' : 'Post an update, e.g. Paid, reference 12345'}"></textarea>
+          <div class="row"><button class="btn primary" type="submit" id="d-post">Post update</button>
+            ${t.status !== 'done' ? '<button class="btn" type="button" id="d-done">Post and mark Done</button>' : ''}
+            ${canEdit ? '<button class="btn" type="button" id="d-edit" style="margin-left:auto">Edit task</button>' : ''}</div>
+          <p class="err" id="d-err" role="alert"></p>
+        </form>
+      </div>`;
+    $('#d-say').value = draft;
+    $('#d-x').onclick = closeDrawer;
+    if ($('#d-edit')) $('#d-edit').onclick = () => { editing = true; drawDrawer(t); };
+    $('#d-st').onclick = e => { const b = e.target.closest('[data-st]'); if (b && b.dataset.st !== t.status) setStatus(t, b.dataset.st); };
+    async function post(done) {
+      const text = $('#d-say').value.trim();
+      if (!text && !done) { $('#d-say').focus(); return; }
+      const adds = []; if (text) adds.push(entry(text));
+      const ch = { ...stamp() };
+      if (done) { adds.push(entry('', { kind: 'status', status: 'done', at: new Date(Date.now() + 1).toISOString() })); ch.status = 'done'; ch.doneAt = ch.updatedAt; }
+      ch.updates = firebase.firestore.FieldValue.arrayUnion(...adds);
+      $('#d-post').disabled = true;
+      try { $('#d-say').value = ''; await col.doc(t.id).update(ch); markSeen({ id: t.id, updatedAt: ch.updatedAt }); }
+      catch (x) { $('#d-say').value = text; $('#d-err').textContent = 'Not saved: ' + (x.code || x.message); }
+      if ($('#d-post')) $('#d-post').disabled = false;
+    }
+    $('#d-form').onsubmit = e => { e.preventDefault(); post(false); };
+    if ($('#d-done')) $('#d-done').onclick = () => post(true);
+    $('#d-say').onkeydown = e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); post(false); } };
+  }
+})();
+</script>
+</body>
+</html>

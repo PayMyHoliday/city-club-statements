@@ -36,3 +36,7 @@ It is plain static files deployed by the Netlify project "citycluboperations" wi
 Edit tiles and owner emails in `landing/config.js`.
 Owners see every tile and a **Team** page. There they add team members, either with their Google email or with a personal team code (like `ABCD-1234-5678`), and tick which tiles each person sees.
 Each code is its own Firebase login (`abcd@team.cityclubops.co.za`, password `cco-<code>`), so the code itself is never stored. The tile list for each person is kept in Firestore `access/{email}`, and the `access` block in `firestore.rules.template` lets each person read only their own entry. `landing-src/` holds the page source (`index.src.html`, `%MARK%` = mark.png as a data URI) and the favicon generator.
+
+### Executive PA board (`landing/pa/`)
+The **Executive PA** tile opens a task board at cityclubops.co.za/pa/. Owners add admin tasks (leases, traffic fines, rates, meetings…); the PA moves them through To do, In progress, Waiting on someone and Done, and posts updates. Tasks live in Firestore `patasks/{id}`.
+To give someone the board, tick **Executive PA** for them on the Team page. The `patasks` block in `firestore.rules.template` lets them read every task, add their own, post updates and change the status, but not delete. Task types are `PA_CATEGORIES` in `landing/config.js`.
