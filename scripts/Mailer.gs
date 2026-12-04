@@ -5,6 +5,7 @@
  * site's outbox for emails that are due, sends each one with its PDF from this
  * Gmail account, and marks it sent (or failed, with the reason) so the Final tab
  * shows what happened. Sent mail appears in this account's Sent folder.
+ * It also sends Josh's Desk task alerts (outbox jobs with kind 'pa', no PDF).
  *
  * Setup (once): see "Email setup.md". In short: put the mailer password in
  * Project Settings > Script properties as MAILER_PASSWORD, then run setup().
@@ -58,10 +59,9 @@ function sendDue() {
       try {
         const to = (val_(f.to) || []).join(',');
         if (!to) throw new Error('No email address');
-        const opts = {
-          name: CFG.senderName,
-          attachments: [Utilities.newBlob(Utilities.base64Decode(val_(f.pdf)), 'application/pdf', val_(f.filename) || 'Statement.pdf')],
-        };
+        // Josh's Desk task alerts (kind 'pa') have no PDF and their own sender name
+        const opts = { name: val_(f.fromName) || CFG.senderName };
+        if (val_(f.pdf)) opts.attachments = [Utilities.newBlob(Utilities.base64Decode(val_(f.pdf)), 'application/pdf', val_(f.filename) || 'Statement.pdf')];
         if (me !== CFG.sender) opts.from = CFG.sender; // running as someone else: needs a "Send mail as" alias
         GmailApp.sendEmail(to, val_(f.subject) || 'Owner statement', val_(f.body) || '', opts);
         patch_(tok, d.name, { status: 'sent', sentAt: new Date().toISOString(), pdf: '' });

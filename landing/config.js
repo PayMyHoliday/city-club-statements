@@ -49,6 +49,10 @@ window.PA_EMAILS = ['josh@thehappyhomeza.com', 'josh@boasouthafrica.com', 'faari
 // Of those, who runs the board (can edit or delete any task). Must match paBoss() in the Firestore rules.
 window.PA_OWNER_EMAILS = ['josh@thehappyhomeza.com', 'josh@boasouthafrica.com'];
 // (josh@thehappyhomeza.com is an owner, so the rules already let him in through the office catch-all, PIN login included.)
+// Who gets an email (and a WhatsApp, once it is set up in Netlify) when someone else adds a task.
+// The email goes out through the statements mailer (accounts@, every 5 minutes). Leave email '' to switch off.
+// The address must match the outbox rule in the Firestore rules.
+window.PA_NOTIFY = { name: 'Faaria', email: 'faaria@boasouthafrica.com' };
 // The task types in the Type list.
 window.PA_CATEGORIES = ['Lease', 'Traffic fine', 'Property rates', 'Meeting', 'Payment', 'Municipal', 'Insurance', 'Other'];
 // Claude on the PA board: reads invoice photos and PDFs and answers questions about a task.
