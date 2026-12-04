@@ -238,11 +238,13 @@ table.t tbody tr:hover td { background: var(--panel2); }
     <button type="button" data-view="pay" aria-pressed="false">Payments</button>
     <button type="button" data-view="recap" aria-pressed="false">Monthly recap</button>
     <button type="button" data-view="rent" aria-pressed="false">Rentals</button>
+    <button type="button" data-view="lease" aria-pressed="false" class="hidden" id="v-lease-btn">Leases</button>
   </nav>
   <div id="app"><p class="loading">Loading the tasks…</p></div>
   <div id="v-pay" class="hidden"></div>
   <div id="v-recap" class="hidden"></div>
   <div id="v-rent" class="hidden"></div>
+  <div id="v-lease" class="hidden"></div>
 </main>
 
 <script src="../config.js"></script>
@@ -365,7 +367,8 @@ table.t tbody tr:hover td { background: var(--panel2); }
     shell();
     $('#views').classList.remove('hidden');
     $('#views').onclick = e => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); };
-    setView(['pay', 'recap', 'rent'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'board');
+    $('#v-lease-btn').classList.toggle('hidden', !me.owner);
+    setView(['pay', 'recap', 'rent'].concat(me.owner ? ['lease'] : []).includes(location.hash.slice(1)) ? location.hash.slice(1) : 'board');
     db.collection('rentinv').onSnapshot(snap => {
       rents = snap.docs.map(d => ({ id: d.id, ...d.data() })); rentErr = '';
       if (view === 'rent') drawRent();
@@ -894,10 +897,11 @@ table.t tbody tr:hover td { background: var(--panel2); }
     $('#v-pay').classList.toggle('hidden', v !== 'pay');
     $('#v-recap').classList.toggle('hidden', v !== 'recap');
     $('#v-rent').classList.toggle('hidden', v !== 'rent');
+    $('#v-lease').classList.toggle('hidden', v !== 'lease');
     try { history.replaceState(null, '', v === 'board' ? location.pathname : '#' + v); } catch (x) { /* fine */ }
     render();
   }
-  function render() { draw(); if (view === 'pay') drawPay(); if (view === 'recap') drawRecap(); if (view === 'rent') drawRent(); }
+  function render() { draw(); if (view === 'pay') drawPay(); if (view === 'recap') drawRecap(); if (view === 'rent') drawRent(); if (view === 'lease') drawLeases(); }
   // Payments page: upload an invoice straight from here (same as attaching one on the Board).
   document.addEventListener('change', e => { const id = e.target && e.target.id; if (['p-files', 'b-files', 'p-cam', 'b-cam'].includes(id)) quickInvoice([...e.target.files], e.target); if (id === 'j-files' || id === 'j-cam') sendDoc([...e.target.files], e.target); });
   let payMsg = '';
@@ -1152,6 +1156,65 @@ table.t tbody tr:hover td { background: var(--panel2); }
       }
     } catch (x) { rentMsg = 'Not saved: ' + (x.code || x.message); drawRent(); }
     b.disabled = false;
+  }
+
+  // ---------- BOA lease agreements, read live from the BOA reports site (boareports.netlify.app) ----------
+  // That site keeps everything in its own Firebase project (boareports), document boa_dashboard/master, field leases:
+  // { "<location>": { commencement, expiry, fileName, fileUrl, notes } }. Read only: changes are made on that site.
+  const BOA_CONFIG = window.BOA_REPORTS_CONFIG || { apiKey: 'AIzaSyAw9GjLvpzZLflc6MWpZrzEZJKPPmv1OgU', authDomain: 'boareports.firebaseapp.com', projectId: 'boareports' };
+  const BOA_URL = 'https://boareports.netlify.app/';
+  let leases = null, leaseErr = '', leaseAt = '', leaseStarted = false;
+  function startLeases() {
+    if (leaseStarted) return; leaseStarted = true;
+    try {
+      const app = firebase.apps.find(a => a.name === 'boa') || firebase.initializeApp(BOA_CONFIG, 'boa');
+      const a = app.auth();
+      // the BOA site's own database rules let a signed-in (anonymous) visitor read; this does not touch the desk sign-in
+      (a.currentUser ? Promise.resolve() : a.signInAnonymously()).then(() => {
+        app.firestore().collection('boa_dashboard').doc('master').onSnapshot(d => {
+          const data = (d.exists && d.data()) || {};
+          leases = data.leases || {}; leaseAt = data.updatedAt ? new Date(data.updatedAt).toISOString() : ''; leaseErr = '';
+          if (view === 'lease') drawLeases();
+        }, e => { leaseErr = e.code || e.message || 'error'; if (view === 'lease') drawLeases(); });
+      }).catch(e => { leaseErr = e.code || e.message || 'error'; if (view === 'lease') drawLeases(); });
+    } catch (e) { leaseErr = e.message || 'error'; }
+  }
+  // same rules as the BOA site: expired, under 6 months (red), under 12 months (amber), otherwise months left
+  function leaseStatus(l) {
+    if (!l.expiry || isNaN(new Date(l.expiry + 'T00:00:00'))) return { code: 'none', label: 'No expiry set', cls: '' };
+    const d = Math.floor((new Date(l.expiry + 'T00:00:00') - today()) / 864e5);
+    if (d < 0) return { code: 'expired', label: `Expired ${pl(-d, 'day')} ago`, cls: 'urg' };
+    if (d <= 31) return { code: 'urgent', label: `Expires in ${pl(d, 'day')}`, cls: 'urg' };
+    if (d <= 183) return { code: 'urgent', label: `Expires in ${Math.round(d / 30)} months`, cls: 'late' };
+    if (d <= 365) return { code: 'warn', label: `${Math.round(d / 30)} months left`, cls: 'soon' };
+    return { code: 'ok', label: `${Math.round(d / 30)} months left`, cls: 'pay' };
+  }
+  const dmy = iso => iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : '–';
+  function drawLeases() {
+    startLeases();
+    const box = $('#v-lease');
+    if (!leases) { box.innerHTML = leaseErr ? `<p class="empty">Could not read the leases from BOA reports (${esc(leaseErr)}). <a href="${BOA_URL}" target="_blank" rel="noopener">Open BOA reports</a></p>` : '<p class="loading">Loading the leases from BOA reports…</p>'; return; }
+    const rows = Object.keys(leases).map(loc => ({ loc, ...(leases[loc] || {}) })).map(l => ({ ...l, st: leaseStatus(l) }));
+    const order = { expired: 0, urgent: 1, warn: 2, ok: 3, none: 4 };
+    rows.sort((a, b) => order[a.st.code] - order[b.st.code] || String(a.expiry || '9999').localeCompare(String(b.expiry || '9999')) || a.loc.localeCompare(b.loc));
+    const n = c => rows.filter(r => r.st.code === c).length;
+    box.innerHTML = `
+      <p class="lede" style="margin:0 0 14px">Live from <a href="${BOA_URL}" target="_blank" rel="noopener">BOA reports</a>. Add or change a lease there and it updates here.${leaseAt ? ' Last change ' + esc(ago(leaseAt)) + '.' : ''}</p>
+      <div class="cards">
+        <div class="stat"><p class="k">Leases tracked</p><p class="v">${rows.length}</p><p class="s">${pl(rows.filter(r => r.fileUrl).length, 'agreement')} attached</p></div>
+        <div class="stat"><p class="k">Expiring within 6 months</p><p class="v" style="color:${n('urgent') + n('expired') ? 'var(--err)' : 'inherit'}">${n('urgent')}</p><p class="s">${n('expired') ? `<b style="color:var(--err)">${n('expired')} already expired</b>` : 'none expired'}</p></div>
+        <div class="stat"><p class="k">Expiring within 12 months</p><p class="v" style="color:${n('warn') ? '#95600a' : 'inherit'}">${n('warn')}</p><p class="s">6 to 12 months left</p></div>
+        <div class="stat"><p class="k">No expiry set</p><p class="v">${n('none')}</p><p class="s">fill in on BOA reports</p></div>
+      </div>
+      <div class="box">
+        <div class="boxh"><h3>Lease agreements</h3><div class="picker noprint"><button class="btn" type="button" id="lcsv">Download CSV</button></div></div>
+        ${rows.length ? `<div class="tw"><table class="t"><thead><tr><th>Location</th><th>Commencement</th><th>Expiry</th><th>Status</th><th>Agreement</th></tr></thead><tbody>
+          ${rows.map(r => `<tr><td class="l"><b>${esc(r.loc)}</b>${r.notes ? `<div class="rs">${esc(r.notes)}</div>` : ''}</td><td>${esc(dmy(r.commencement))}</td><td>${esc(dmy(r.expiry))}</td>
+            <td><span class="chip ${r.st.cls}">${esc(r.st.label)}</span></td>
+            <td>${r.fileUrl && /^https:\/\//.test(r.fileUrl) ? `<a class="btn sm" style="text-decoration:none;color:inherit" href="${esc(r.fileUrl)}" target="_blank" rel="noopener">Open PDF</a>` : '<span style="color:var(--muted)">No PDF</span>'}</td></tr>`).join('')}
+          </tbody></table></div>` : '<p class="empty">No leases on BOA reports yet.</p>'}
+      </div>`;
+    $('#lcsv').onclick = () => download('BOA leases.csv', [['Location', 'Commencement', 'Expiry', 'Status', 'Notes', 'PDF'], ...rows.map(r => [r.loc, r.commencement || '', r.expiry || '', r.st.label, r.notes || '', r.fileUrl || ''])]);
   }
 
   // ---------- monthly recap ----------
