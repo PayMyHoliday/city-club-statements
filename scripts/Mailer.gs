@@ -5,7 +5,9 @@
  * site's outbox for emails that are due, sends each one with its PDF from this
  * Gmail account, and marks it sent (or failed, with the reason) so the Final tab
  * shows what happened. Sent mail appears in this account's Sent folder.
- * It also sends Josh's Desk task alerts (outbox jobs with kind 'pa', no PDF).
+ * Josh's Desk task alerts (kind 'pa', no PDF) are sent by a second copy of this same script
+ * installed in the josh@boasouthafrica.com Google account (same MAILER_PASSWORD property, run setup()),
+ * so they come from josh@boasouthafrica.com. Each copy only sends its own emails.
  *
  * Setup (once): see "Email setup.md". In short: put the mailer password in
  * Project Settings > Script properties as MAILER_PASSWORD, then run setup().
@@ -15,6 +17,7 @@ const CFG = {
   project: 'club-club-statements',
   sender: 'accounts@thehappyhomeza.com',
   senderName: 'City Club Hotels Accounts',
+  paSender: 'josh@boasouthafrica.com',                 // a second copy runs in this account for Josh's Desk alerts
   authBase: 'https://identitytoolkit.googleapis.com',
   dbBase: 'https://firestore.googleapis.com',
 };
@@ -50,6 +53,10 @@ function sendDue() {
       if (!r.document) continue;
       const d = r.document, f = d.fields || {};
       if (String(val_(f.sendAt) || '') > now) continue; // not due yet
+      // Josh's Desk alerts carry sendAs (josh@boasouthafrica.com): only the copy of this script running in
+      // that Google account sends them, from that address. That copy sends nothing else.
+      const sendAs = String(val_(f.sendAs) || '').toLowerCase();
+      if (sendAs ? sendAs !== me : me === CFG.paSender) continue;
       // Re-read just before sending so a cancel from the site wins, then claim it.
       // One email that can't be read must never hold up the rest.
       let fresh;
@@ -62,7 +69,7 @@ function sendDue() {
         // Josh's Desk task alerts (kind 'pa') have no PDF and their own sender name
         const opts = { name: val_(f.fromName) || CFG.senderName };
         if (val_(f.pdf)) opts.attachments = [Utilities.newBlob(Utilities.base64Decode(val_(f.pdf)), 'application/pdf', val_(f.filename) || 'Statement.pdf')];
-        if (me !== CFG.sender) opts.from = CFG.sender; // running as someone else: needs a "Send mail as" alias
+        if (!sendAs && me !== CFG.sender) opts.from = CFG.sender; // running as someone else: needs a "Send mail as" alias
         GmailApp.sendEmail(to, val_(f.subject) || 'Owner statement', val_(f.body) || '', opts);
         patch_(tok, d.name, { status: 'sent', sentAt: new Date().toISOString(), pdf: '' });
         sent++;

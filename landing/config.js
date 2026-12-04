@@ -52,7 +52,8 @@ window.PA_OWNER_EMAILS = ['josh@thehappyhomeza.com', 'josh@boasouthafrica.com'];
 // Who gets an email (and a WhatsApp, once it is set up in Netlify) when someone else adds a task.
 // The email goes out through the statements mailer (accounts@, every 5 minutes). Leave email '' to switch off.
 // The address must match the outbox rule in the Firestore rules.
-window.PA_NOTIFY = { name: 'Faaria', email: 'faaria@boasouthafrica.com' };
+// from: the emails come from this address (sent by the copy of the mailer script in that Google account).
+window.PA_NOTIFY = { name: 'Faaria', email: 'faaria@boasouthafrica.com', from: 'josh@boasouthafrica.com', fromName: 'Josh du Preez' };
 // The task types in the Type list.
 window.PA_CATEGORIES = ['Lease', 'Traffic fine', 'Property rates', 'Meeting', 'Payment', 'Municipal', 'Insurance', 'Other'];
 // Claude on the PA board: reads invoice photos and PDFs and answers questions about a task.
