@@ -880,8 +880,8 @@ table.t tbody tr:hover td { background: var(--panel2); }
   // ---------- tell the PA about a new task (email via the mailer outbox, WhatsApp via pa-notify) ----------
   const NOTIFY = window.PA_NOTIFY || {};
   async function notifyPA(taskId, t) {
-    const to = low(NOTIFY.email || '');
-    if (!to || to === me.email || PREVIEW) return '';
+    const to = low(NOTIFY.email || ''), pa = low(NOTIFY.pa || NOTIFY.email || '');
+    if (!pa || pa === me.email || PREVIEW) return '';
     const who = me.name || 'Josh';
     const lines = [
       `Hi ${NOTIFY.name || ''},`.replace(' ,', ','), '',
@@ -895,7 +895,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
       '', 'Open it here: https://cityclubops.co.za/pa/'
     ].filter((l, i, a) => l !== '' || (a[i - 1] !== '' && i > 0));
     const now = new Date().toISOString();
-    const jobs = [db.collection('outbox').add({
+    const jobs = [!to ? Promise.resolve('') : db.collection('outbox').add({
       kind: 'pa', taskId, to: [to], sendAs: low(NOTIFY.from || ''), fromName: NOTIFY.fromName || "Josh's Desk", subject: `${t.urgent ? 'URGENT: ' : ''}New task from ${who}: ${t.title}`.slice(0, 180),
       body: lines.join('\n'), filename: '', pdf: '', sendAt: now, status: 'queued', at: now, by: me.email
     }).then(() => 'email', () => '')];

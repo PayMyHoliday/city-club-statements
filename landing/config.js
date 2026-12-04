@@ -53,7 +53,8 @@ window.PA_OWNER_EMAILS = ['josh@thehappyhomeza.com', 'josh@boasouthafrica.com'];
 // The email goes out through the statements mailer (accounts@, every 5 minutes). Leave email '' to switch off.
 // The address must match the outbox rule in the Firestore rules.
 // from: the emails come from this address (sent by the copy of the mailer script in that Google account).
-window.PA_NOTIFY = { name: 'Faaria', email: 'faaria@boasouthafrica.com', from: 'josh@boasouthafrica.com', fromName: 'Josh du Preez' };
+// Emails are switched off for now (Joshua, 2026-12-04): put 'faaria@boasouthafrica.com' back in email to switch them on.
+window.PA_NOTIFY = { name: 'Faaria', pa: 'faaria@boasouthafrica.com', email: '', from: 'josh@boasouthafrica.com', fromName: 'Josh du Preez' };
 // The task types in the Type list.
 window.PA_CATEGORIES = ['Lease', 'Traffic fine', 'Property rates', 'Meeting', 'Payment', 'Municipal', 'Insurance', 'Other'];
 // Claude on the PA board: reads invoice photos and PDFs and answers questions about a task.
