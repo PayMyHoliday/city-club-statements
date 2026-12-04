@@ -9,8 +9,9 @@ window.FIREBASE_CONFIG = {
   messagingSenderId: "829044314860",
   appId: "1:829044314860:web:c885247f2e96e98d200bc9"
 };
-// Owners: full access to every tile, and the Team page. (Must match the office emails in the Firestore rules.)
-window.OWNER_EMAILS = ['josh@thehappyhomeza.com', 'john@thehappyhomeza.com'];
+// The master owner: sees every tile and is the only one with the Team page (Joshua, 2026-12-04).
+// Everyone else, John included, sees only what is ticked for them on the Team page.
+window.OWNER_EMAILS = ['josh@thehappyhomeza.com'];
 // Everyone else gets in only if an owner added them on the Team page (with Google or a team code),
 // and only sees the tiles ticked for them there. No passwords or codes are kept on this site.
 // People with an old statements-site PIN (tried in this order when someone types a 4 to 8 digit PIN):
@@ -18,7 +19,12 @@ window.PIN_EMAILS = ['josh@thehappyhomeza.com', 'john@thehappyhomeza.com', 'layl
 // Tiles for a person who has no Team access entry yet (by tile id). The Team page overrides this.
 // Word of the day card on the home page (and the word/ page link) is shown only to these people.
 window.WORD_EMAILS = ['josh@thehappyhomeza.com'];
-window.DEFAULT_ACCESS = { 'layla@thehappyhomeza.com': ['statements'], 'faaria@boasouthafrica.com': [] };
+window.DEFAULT_ACCESS = {
+  'layla@thehappyhomeza.com': ['statements'], 'faaria@boasouthafrica.com': [],
+  // John was an owner until 2026-12-04: he keeps every tile until Joshua unticks some on the Team page
+  'john@thehappyhomeza.com': ['live', 'ops', 'maint', 'statements', 'hotel', 'builder', 'km', 'boa'],
+  'jacques@thehappyhomeza.com': []
+};
 
 // 2) The business tiles. To change where a tile goes, edit its url; it goes live when merged to main.
 //    id: a short name used on the Team page; don't change it once people have access.

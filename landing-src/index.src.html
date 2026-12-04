@@ -574,7 +574,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
       </div>
       <div class="panel">
         <h3>Team</h3>
-        <p class="sub">Changes save straight away. Owners (${esc(OWNERS.join(', '))}) always see everything.</p>
+        <p class="sub">Changes save straight away. ${esc(OWNERS.join(', '))} is the owner: sees everything and is the only one who can change this page.</p>
         <div id="people">${list}</div>
       </div>`;
     const form = $('#addform');
