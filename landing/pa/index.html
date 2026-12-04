@@ -131,6 +131,11 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
 @media (max-width: 860px) { .extra { grid-template-columns: 1fr 1fr; } }
 .attach { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .attach input { display: none; }
+.quick .grp { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); }
+.quick .gl { font-size: 12px; font-weight: 700; color: #6b6878; text-transform: uppercase; letter-spacing: .4px; width: 100%; }
+.attach svg { flex: none; }
+@media (hover: hover) and (pointer: fine) { .attach.cam { display: none; } }
+@media (max-width: 600px) { .quick .grp { width: 100%; } .quick .grp .btn { flex: 1; justify-content: center; } }
 .foryou { background: #fff7e6; border: 1px solid #f3d9a4; border-radius: 16px; padding: 14px 16px; margin: 0 0 14px; }
 .foryou h3 { margin: 0 0 2px; font-size: 16px; }
 .foryou .sub { margin: 0 0 10px; color: #7a6a4a; font-size: 13px; }
@@ -387,10 +392,14 @@ table.t tbody tr:hover td { background: var(--panel2); }
   function shell() {
     $('#app').innerHTML = `
       <div class="row quick">
-        <label class="btn primary attach big">Upload invoice or payment<input type="file" id="b-files" accept="image/*,application/pdf" multiple></label>
-        ${me.owner ? '' : '<label class="btn attach big">Send Josh a document<input type="file" id="j-files" accept="image/*,application/pdf" multiple></label>'}
-        <span class="busy" id="b-msg">${payMsg ? esc(payMsg) : (me.owner ? 'Take a photo or pick a PDF. ' + (AI ? 'Claude reads it, fills in the amount, who to pay and the due date, and it lands in To do.' : 'It lands in To do.')
-          : 'Take a photo or pick a PDF. Invoices to pay: Upload invoice' + (AI ? ' (Claude fills in the details)' : '') + '. Anything Josh must see or sign: Send Josh a document.')}</span>
+        <div class="grp"><span class="gl">Invoice or payment</span>
+          <label class="btn primary attach big cam"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 3 7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>Take a photo<input type="file" id="b-cam" accept="image/*" capture="environment"></label>
+          <label class="btn primary attach big"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 16V7.8l-3.3 3.3-1.4-1.4L12 4l5.7 5.7-1.4 1.4L13 7.8V16h-2zm-6 4v-4h2v2h10v-2h2v4H5z"/></svg>Upload file<input type="file" id="b-files" accept="image/*,application/pdf" multiple></label></div>
+        ${me.owner ? '' : `<div class="grp"><span class="gl">Document for Josh</span>
+          <label class="btn attach big cam"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 3 7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>Take a photo<input type="file" id="j-cam" accept="image/*" capture="environment"></label>
+          <label class="btn attach big"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 16V7.8l-3.3 3.3-1.4-1.4L12 4l5.7 5.7-1.4 1.4L13 7.8V16h-2zm-6 4v-4h2v2h10v-2h2v4H5z"/></svg>Upload file<input type="file" id="j-files" accept="image/*,application/pdf" multiple></label></div>`}
+        <span class="busy" id="b-msg">${payMsg ? esc(payMsg) : (me.owner ? (AI ? 'Claude reads it, fills in the amount, who to pay and the due date, and it lands in To do.' : 'It lands in To do.')
+          : (AI ? 'Invoices: Claude fills in the amount, who to pay and the due date. ' : '') + 'Documents for Josh go to his Sent to you list.')}</span>
       </div>
       <form class="add" id="add" novalidate>
         <input class="in" id="a-title" maxlength="140" placeholder="${me.owner ? 'New task, e.g. Pay rates for Unit 819' : 'Add a task, or just attach an invoice'}" aria-label="Task">
@@ -883,7 +892,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
   }
   function render() { draw(); if (view === 'pay') drawPay(); if (view === 'recap') drawRecap(); }
   // Payments page: upload an invoice straight from here (same as attaching one on the Board).
-  document.addEventListener('change', e => { if (e.target && (e.target.id === 'p-files' || e.target.id === 'b-files')) quickInvoice([...e.target.files], e.target); if (e.target && e.target.id === 'j-files') sendDoc([...e.target.files], e.target); });
+  document.addEventListener('change', e => { const id = e.target && e.target.id; if (['p-files', 'b-files', 'p-cam', 'b-cam'].includes(id)) quickInvoice([...e.target.files], e.target); if (id === 'j-files' || id === 'j-cam') sendDoc([...e.target.files], e.target); });
   let payMsg = '';
   // ---------- tell the PA about a new task (email via the mailer outbox, WhatsApp via pa-notify) ----------
   const NOTIFY = window.PA_NOTIFY || {};
@@ -999,7 +1008,8 @@ table.t tbody tr:hover td { background: var(--panel2); }
     const overdue = owed.filter(t => t.due && dayDiff(t.due) < 0);
     $('#v-pay').innerHTML = `
       <div class="row" style="margin:0 0 14px;gap:10px;flex-wrap:wrap;align-items:center">
-        <label class="btn primary attach big">Upload invoice or payment<input type="file" id="p-files" accept="image/*,application/pdf" multiple></label>
+        <label class="btn primary attach big cam"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 3 7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>Take a photo<input type="file" id="p-cam" accept="image/*" capture="environment"></label>
+        <label class="btn primary attach big"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 16V7.8l-3.3 3.3-1.4-1.4L12 4l5.7 5.7-1.4 1.4L13 7.8V16h-2zm-6 4v-4h2v2h10v-2h2v4H5z"/></svg>Upload invoice or payment<input type="file" id="p-files" accept="image/*,application/pdf" multiple></label>
         <span class="busy" id="p-msg">${payMsg ? esc(payMsg) : AI ? 'Claude reads it and adds it to Still to pay. Mark the task Done once it is paid.' : 'It is added as a task under Still to pay.'}</span>
       </div>
       <div class="cards">
