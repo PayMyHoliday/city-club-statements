@@ -5,6 +5,7 @@
   command = ""
 
 # The Firebase web API key in config.js is public by design (it only names the Firebase project;
-# the database rules protect the data). Joshua approved 2026-12-03 letting only this value through the secret scan.
+# the database rules protect the data). Joshua approved 2026-12-03 letting only this value through the secret scan,
+# and 2026-12-04 the BOA reports project's public web key too (Josh's Desk copies leases and property from it).
 [build.environment]
-  SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "AIzaSyBJFtalanOP2bxe4RPz9lGrAFKujINzOEE"
+  SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "AIzaSyBJFtalanOP2bxe4RPz9lGrAFKujINzOEE,AIzaSyAw9GjLvpzZLflc6MWpZrzEZJKPPmv1OgU"
