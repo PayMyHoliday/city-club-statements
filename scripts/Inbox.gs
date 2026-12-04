@@ -1,7 +1,8 @@
 /**
  * Josh's Desk: rental invoice reader (Google Apps Script).
  *
- * Runs in the accounts@boasouthafrica.com Google account. Every 15 minutes it looks at new
+ * Runs in the accounts@boasouthafrica.com Google account (the same script can be installed in any other
+ * Google account whose inbox should be read too; each invoice records which inbox it came from). Every 15 minutes it looks at new
  * email that may be an invoice, sends each PDF or photo attachment (or the email text when
  * there is none) to Claude, and saves every invoice Claude finds in the desk's database
  * (Firestore rentinv/{gmailMessageId}_{n}). Josh's Desk shows them on the Rentals page as they arrive.
@@ -168,7 +169,7 @@ function save_(tok, id, email, fileName, d, note) {
   const month = /^\d{4}-\d{2}$/.test(d.period_month || '') ? d.period_month
     : /^\d{4}-\d{2}/.test(d.invoice_date || '') ? d.invoice_date.slice(0, 7) : email.date.slice(0, 7);
   const f = {
-    msgId: email.id, threadId: email.thread, emailFrom: email.from, subject: email.subject, receivedAt: email.date, fileName: fileName || '',
+    inbox: String(Session.getEffectiveUser().getEmail() || '').toLowerCase(), msgId: email.id, threadId: email.thread, emailFrom: email.from, subject: email.subject, receivedAt: email.date, fileName: fileName || '',
     rental: !!d.is_rental || !!note, from: d.from_name || '', property: d.property_or_unit || '', account: d.tenant_or_account || '',
     period: d.period || '', month: month, invoiceDate: d.invoice_date || '', due: d.due_date || '', invoiceNo: d.invoice_number || '',
     payRef: d.payment_reference || '', amount: Math.round(Number(d.amount_due || 0) * 100) / 100, currency: (d.currency || 'ZAR').toUpperCase(),

@@ -1069,11 +1069,21 @@ table.t tbody tr:hover td { background: var(--panel2); }
   // ---------- rental invoices read from the accounts@boasouthafrica.com inbox (scripts/Inbox.gs -> rentinv) ----------
   let rents = [], rentErr = '', rentMonth = '', rentAll = false, rentMsg = '';
   const RENT_INBOX = window.PA_RENT_INBOX || 'accounts@boasouthafrica.com';
-  const mailLink = r => `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(RENT_INBOX)}#all/${encodeURIComponent(r.msgId || '')}`;
+  const mailLink = r => `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(r.inbox || RENT_INBOX)}#all/${encodeURIComponent(r.msgId || '')}`;
+  // the same invoice sent to two of the inboxes counts once (same sender, invoice number and amount; the first one read wins)
+  function rentDedupe(list) {
+    const seen = new Set();
+    return list.slice().sort((a, b) => String(a.at).localeCompare(String(b.at))).filter(r => {
+      if (!r.invoiceNo) return true;
+      const k = [low(r.from), low(r.invoiceNo).replace(/\s+/g, ''), num(r.amount)].join('|');
+      if (seen.has(k)) return false; seen.add(k); return true;
+    });
+  }
   const rentPaid = r => r.status === 'paid';
   function drawRent() {
     const now = new Date(), thisM = ym(now);
-    const list = rents.filter(r => !r.hidden && (rentAll || r.rental));
+    const list = rentDedupe(rents.filter(r => !r.hidden)).filter(r => rentAll || r.rental);
+    const inboxes = [...new Set([RENT_INBOX, ...rents.map(r => low(r.inbox)).filter(Boolean)])];
     const months = [...new Set([thisM, ...list.map(r => r.month).filter(m => /^\d{4}-\d{2}$/.test(m))])].sort().reverse();
     if (!rentMonth || !months.includes(rentMonth)) rentMonth = thisM;
     const sum = l => l.reduce((a, r) => a + num(r.amount), 0);
@@ -1087,7 +1097,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
       return `<li><div class="row" style="justify-content:space-between;flex-wrap:nowrap;gap:10px"><span><b>${esc(r.from || r.emailFrom || 'Unknown sender')}</b>${r.property ? ' · ' + esc(r.property) : ''}</span>
           <b style="white-space:nowrap">${num(r.amount) ? esc(money(r.amount)) : '<span class="chip">No amount</span>'}</b></div>
         <div class="rs">${due}${r.period ? ' · ' + esc(r.period) : ''}${r.account ? ' · ' + esc(r.account) : ''}${r.payRef ? ' · Ref ' + esc(r.payRef) : ''}${r.invoiceNo ? ' · Inv ' + esc(r.invoiceNo) : ''}${!r.rental ? ' · <span class="chip">Not rental</span>' : ''}</div>
-        <div class="rs">${esc(r.summary || r.subject || '')} · arrived ${esc(ago(r.receivedAt))}${r.fileName ? ' · ' + esc(r.fileName) : ''}</div>
+        <div class="rs">${esc(r.summary || r.subject || '')} · arrived ${esc(ago(r.receivedAt))}${inboxes.length > 1 && r.inbox ? ' in ' + esc(r.inbox) : ''}${r.fileName ? ' · ' + esc(r.fileName) : ''}</div>
         <div class="row noprint" style="gap:6px;margin-top:6px;flex-wrap:wrap">
           ${rentPaid(r) ? `<span class="chip pay">Paid ${esc(r.paidOn ? fmtDay(r.paidOn) : '')}</span><button class="btn sm" type="button" data-rent="unpaid" data-id="${esc(r.id)}">Undo</button>`
             : `<button class="btn sm primary" type="button" data-rent="paid" data-id="${esc(r.id)}">Mark paid</button>`}
@@ -1097,7 +1107,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
         </div></li>`;
     };
     $('#v-rent').innerHTML = `
-      <p class="lede" style="margin:0 0 14px">Invoices that arrive in ${esc(RENT_INBOX)} are read by Claude and listed here by themselves, every 15 minutes.${last ? ' Last one added ' + esc(ago(last)) + '.' : ''}${rentMsg ? ' <b>' + esc(rentMsg) + '</b>' : ''}</p>
+      <p class="lede" style="margin:0 0 14px">Invoices that arrive in ${esc(inboxes.join(', '))} are read by Claude and listed here by themselves, every 15 minutes.${last ? ' Last one added ' + esc(ago(last)) + '.' : ''}${rentMsg ? ' <b>' + esc(rentMsg) + '</b>' : ''}</p>
       ${rentErr ? `<p class="empty">Could not load the rental invoices (${esc(rentErr)}). The database rules may not be published yet.</p>` : ''}
       <div class="cards">
         <div class="stat"><p class="k">In ${esc(monthName(rentMonth))}</p><p class="v">${esc(money0(sum(inM)))}</p><p class="s">${pl(inM.length, 'invoice')}, ${inM.filter(rentPaid).length} paid</p></div>
