@@ -238,13 +238,15 @@ table.t tbody tr:hover td { background: var(--panel2); }
     <button type="button" data-view="pay" aria-pressed="false">Payments</button>
     <button type="button" data-view="recap" aria-pressed="false">Monthly recap</button>
     <button type="button" data-view="rent" aria-pressed="false">Rentals</button>
-    <button type="button" data-view="lease" aria-pressed="false" class="hidden" id="v-lease-btn">Leases</button>
+    <button type="button" data-view="lease" aria-pressed="false" class="hidden own-only">Leases</button>
+    <button type="button" data-view="prop" aria-pressed="false" class="hidden own-only">Property</button>
   </nav>
   <div id="app"><p class="loading">Loading the tasks…</p></div>
   <div id="v-pay" class="hidden"></div>
   <div id="v-recap" class="hidden"></div>
   <div id="v-rent" class="hidden"></div>
   <div id="v-lease" class="hidden"></div>
+  <div id="v-prop" class="hidden"></div>
 </main>
 
 <script src="../config.js"></script>
@@ -305,7 +307,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
   const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const ym = d => isoDay(d).slice(0, 7);
   const monthName = m => { const [y, mo] = m.split('-'); return new Date(+y, +mo - 1, 1).toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' }); };
-  const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const pl = (n, w, many) => `${n} ${n === 1 ? w : many || w + 's'}`;
   const isPaid = t => num(t.amount) > 0 && !!t.paidOn;
   const toPay = t => num(t.amount) > 0 && !t.paidOn;
   const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
@@ -367,8 +369,8 @@ table.t tbody tr:hover td { background: var(--panel2); }
     shell();
     $('#views').classList.remove('hidden');
     $('#views').onclick = e => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); };
-    $('#v-lease-btn').classList.toggle('hidden', !me.owner);
-    setView(['pay', 'recap', 'rent'].concat(me.owner ? ['lease'] : []).includes(location.hash.slice(1)) ? location.hash.slice(1) : 'board');
+    document.querySelectorAll('.own-only').forEach(b => b.classList.toggle('hidden', !me.owner || PREVIEW));
+    setView(['pay', 'recap', 'rent'].concat(me.owner && !PREVIEW ? ['lease', 'prop'] : []).includes(location.hash.slice(1)) ? location.hash.slice(1) : 'board');
     db.collection('rentinv').onSnapshot(snap => {
       rents = snap.docs.map(d => ({ id: d.id, ...d.data() })); rentErr = '';
       if (view === 'rent') drawRent();
@@ -898,10 +900,11 @@ table.t tbody tr:hover td { background: var(--panel2); }
     $('#v-recap').classList.toggle('hidden', v !== 'recap');
     $('#v-rent').classList.toggle('hidden', v !== 'rent');
     $('#v-lease').classList.toggle('hidden', v !== 'lease');
+    $('#v-prop').classList.toggle('hidden', v !== 'prop');
     try { history.replaceState(null, '', v === 'board' ? location.pathname : '#' + v); } catch (x) { /* fine */ }
     render();
   }
-  function render() { draw(); if (view === 'pay') drawPay(); if (view === 'recap') drawRecap(); if (view === 'rent') drawRent(); if (view === 'lease') drawLeases(); }
+  function render() { draw(); if (view === 'pay') drawPay(); if (view === 'recap') drawRecap(); if (view === 'rent') drawRent(); if (view === 'lease') drawLeases(); if (view === 'prop') drawProps(); }
   // Payments page: upload an invoice straight from here (same as attaching one on the Board).
   document.addEventListener('change', e => { const id = e.target && e.target.id; if (['p-files', 'b-files', 'p-cam', 'b-cam'].includes(id)) quickInvoice([...e.target.files], e.target); if (id === 'j-files' || id === 'j-cam') sendDoc([...e.target.files], e.target); });
   let payMsg = '';
@@ -1158,28 +1161,102 @@ table.t tbody tr:hover td { background: var(--panel2); }
     b.disabled = false;
   }
 
-  // ---------- BOA lease agreements, read live from the BOA reports site (boareports.netlify.app) ----------
-  // That site keeps everything in its own Firebase project (boareports), document boa_dashboard/master, field leases:
-  // { "<location>": { commencement, expiry, fileName, fileUrl, notes } }. Read only: changes are made on that site.
+  // ---------- Leases and Property (owners only), copied once from BOA reports (boareports.netlify.app) ----------
+  // BOA reports kept everything in its own Firebase project (boareports), document boa_dashboard/master:
+  //   leases {"<location>": {commencement, expiry, fileName, fileUrl, notes}}
+  //   properties {items {id: {name, erf, ratesAccount, hasBodyCorp, outstanding, hasBond, bondOutstanding, bondMonthly, valuation}}, ledger [..]}
+  // "Copy from BOA reports" brings it into the desk (paleases + PDF parts, paprops, paledger, pameta/boa). From then on it lives here.
   const BOA_CONFIG = window.BOA_REPORTS_CONFIG || { apiKey: 'AIzaSyAw9GjLvpzZLflc6MWpZrzEZJKPPmv1OgU', authDomain: 'boareports.firebaseapp.com', projectId: 'boareports' };
-  const BOA_URL = 'https://boareports.netlify.app/';
-  let leases = null, leaseErr = '', leaseAt = '', leaseStarted = false;
-  function startLeases() {
-    if (leaseStarted) return; leaseStarted = true;
-    try {
-      const app = firebase.apps.find(a => a.name === 'boa') || firebase.initializeApp(BOA_CONFIG, 'boa');
-      const a = app.auth();
-      // the BOA site's own database rules let a signed-in (anonymous) visitor read; this does not touch the desk sign-in
-      (a.currentUser ? Promise.resolve() : a.signInAnonymously()).then(() => {
-        app.firestore().collection('boa_dashboard').doc('master').onSnapshot(d => {
-          const data = (d.exists && d.data()) || {};
-          leases = data.leases || {}; leaseAt = data.updatedAt ? new Date(data.updatedAt).toISOString() : ''; leaseErr = '';
-          if (view === 'lease') drawLeases();
-        }, e => { leaseErr = e.code || e.message || 'error'; if (view === 'lease') drawLeases(); });
-      }).catch(e => { leaseErr = e.code || e.message || 'error'; if (view === 'lease') drawLeases(); });
-    } catch (e) { leaseErr = e.message || 'error'; }
+  const lcol = db.collection('paleases'), pcol = db.collection('paprops'), gcol = db.collection('paledger');
+  let leaseRows = null, props = null, ledger = [], ownErr = '', boaMeta = null, boaMsg = '', ownStarted = false;
+  function startOwnerData() {
+    if (ownStarted || !me.owner || PREVIEW) return; ownStarted = true;
+    const fail = e => { ownErr = e.code || e.message || 'error'; redrawOwn(); };
+    lcol.onSnapshot(s => { leaseRows = s.docs.map(d => ({ id: d.id, ...d.data() })); redrawOwn(); }, fail);
+    pcol.onSnapshot(s => { props = s.docs.map(d => ({ id: d.id, ...d.data() })); redrawOwn(); }, fail);
+    gcol.onSnapshot(s => { ledger = s.docs.map(d => ({ id: d.id, ...d.data() })); redrawOwn(); }, () => {});
+    db.collection('pameta').doc('boa').get().then(d => { boaMeta = d.exists ? d.data() : null; redrawOwn(); }).catch(() => {});
   }
-  // same rules as the BOA site: expired, under 6 months (red), under 12 months (amber), otherwise months left
+  function redrawOwn() { if (view === 'lease') drawLeases(); if (view === 'prop') drawProps(); }
+  const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'x';
+  const safeId = s => String(s || '').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 100) || 'x';
+  const numOr0 = v => { const n = parseFloat(v); return isFinite(n) ? Math.round(n * 100) / 100 : 0; };
+
+  async function importBoa(btn) {
+    if (boaMeta && !confirm('Copy from BOA reports again? Leases and properties with the same name are overwritten with what BOA reports has now.')) return;
+    btn.disabled = true;
+    const say = m => { boaMsg = m; const el = $('#boa-msg'); if (el) el.textContent = m; };
+    try {
+      say('Reading BOA reports…');
+      const app = firebase.apps.find(a => a.name === 'boa') || firebase.initializeApp(BOA_CONFIG, 'boa');
+      if (!app.auth().currentUser) await app.auth().signInAnonymously();
+      const snap = await app.firestore().collection('boa_dashboard').doc('master').get();
+      const data = (snap.exists && snap.data()) || {};
+      const L = data.leases || {}, P = (data.properties && data.properties.items) || {}, G = (data.properties && data.properties.ledger) || [];
+      const at = new Date().toISOString(), by = me.email;
+      say(`Copying ${pl(Object.keys(L).length, 'lease')} and ${pl(Object.keys(P).length, 'property', 'properties')}…`);
+      for (const loc of Object.keys(L)) {
+        const l = L[loc] || {}, id = 'l_' + slug(loc), old = (leaseRows || []).find(x => x.id === id) || {};
+        const keepFile = old.fileParts && old.boaUrl === (l.fileUrl || '');
+        await lcol.doc(id).set({ loc, commencement: l.commencement || '', expiry: l.expiry || '', notes: l.notes || '', fileName: l.fileName || '',
+          boaUrl: l.fileUrl || '', fileParts: keepFile ? old.fileParts : 0, fileSize: keepFile ? old.fileSize || 0 : 0, from: 'boa', by, at });
+      }
+      for (const pid of Object.keys(P)) {
+        const p = P[pid] || {};
+        await pcol.doc(safeId(pid)).set({ name: p.name || '', erf: p.erf || '', ratesAccount: p.ratesAccount || '', hasBodyCorp: !!p.hasBodyCorp,
+          outstanding: numOr0(p.outstanding), hasBond: !!p.hasBond, bondOutstanding: numOr0(p.bondOutstanding), bondMonthly: numOr0(p.bondMonthly),
+          valuation: numOr0(p.valuation), from: 'boa', by, at });
+      }
+      for (const e of G) {
+        if (!e || !e.id) continue;
+        await gcol.doc(safeId(e.id)).set({ propertyId: safeId(e.propertyId), propertyName: e.propertyName || '', amount: numOr0(e.amount),
+          paidAt: e.paidAt ? new Date(e.paidAt).toISOString() : '', method: e.paidMethod || '', paidBy: e.paidBy || '', note: e.note || '', from: 'boa', by, at });
+      }
+      // the agreements themselves: fetched through the desk's own server (BOA's file store does not allow pages on other sites to read it)
+      const tok = await auth.currentUser.getIdToken();
+      let pdfs = 0, failed = 0;
+      for (const loc of Object.keys(L)) {
+        const l = L[loc] || {}, id = 'l_' + slug(loc), old = (leaseRows || []).find(x => x.id === id) || {};
+        if (!l.fileUrl || (old.fileParts && old.boaUrl === l.fileUrl)) continue;
+        say(`Copying the agreement for ${loc}…`);
+        try {
+          const r = await fetch('/.netlify/functions/pa-fetchpdf', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ url: l.fileUrl }) });
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          await saveLeaseFile(id, await r.blob(), l.fileName || loc + '.pdf');
+          pdfs++;
+        } catch (x) { failed++; console.warn('lease pdf', loc, x); }
+      }
+      boaMeta = { at, by, leases: Object.keys(L).length, props: Object.keys(P).length, payments: G.length, pdfs, failed };
+      await db.collection('pameta').doc('boa').set(boaMeta);
+      say(`Copied ${pl(boaMeta.leases, 'lease')}, ${pl(boaMeta.props, 'property', 'properties')}, ${pl(boaMeta.payments, 'payment')} and ${pl(pdfs, 'agreement')}.${failed ? ` ${failed} agreement${failed === 1 ? '' : 's'} could not be copied: open BOA reports and download ${failed === 1 ? 'it' : 'them'}, then upload here.` : ''}`);
+    } catch (x) { say('Could not copy from BOA reports: ' + (x.code || x.message)); }
+    btn.disabled = false;
+  }
+  async function saveLeaseFile(id, blob, name) {
+    if (blob.size > 15 * 1024 * 1024) throw new Error('it is over 15 MB');
+    const data = await b64(blob), n = Math.max(1, Math.ceil(data.length / PART));
+    for (let i = 0; i < n; i++) await lcol.doc(id).collection('parts').doc(String(i)).set({ d: data.slice(i * PART, (i + 1) * PART) });
+    await lcol.doc(id).update({ fileParts: n, fileSize: blob.size, fileName: name, fileType: blob.type || 'application/pdf', fileAt: new Date().toISOString(), by: me.email });
+  }
+  async function openLeaseFile(l) {
+    const w = window.open('', '_blank');
+    if (w) w.document.write('<p style="font:16px system-ui;padding:24px">Opening ' + esc(l.fileName || 'agreement') + '…</p>');
+    try {
+      const snap = await lcol.doc(l.id).collection('parts').get();
+      const parts = snap.docs.map(d => ({ i: +d.id, d: d.data().d || '' })).filter(p => p.i < l.fileParts).sort((a, b) => a.i - b.i).map(p => p.d).join('');
+      const bin = atob(parts), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: l.fileType || 'application/pdf' }));
+      if (w) w.location.href = url; else window.location.href = url;
+    } catch (x) { if (w) w.close(); alert('Could not open the agreement: ' + (x.code || x.message)); }
+  }
+  function boaCard() {
+    return `<div class="box noprint"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+      <span class="fine" style="margin:0" id="boa-msg">${esc(boaMsg || (boaMeta ? `Copied from BOA reports ${ago(boaMeta.at)}. It now lives here, so changes are made on this page.` : 'Nothing copied yet. Copy your leases, properties, account numbers, valuations and lease PDFs from BOA reports in one go.'))}</span>
+      <button class="btn ${boaMeta ? '' : 'primary'}" type="button" id="boa-go">${boaMeta ? 'Copy from BOA reports again' : 'Copy from BOA reports'}</button></div></div>`;
+  }
+
+  // same warning rules as BOA reports: expired, within 6 months (red), within 12 months (amber), otherwise months left
   function leaseStatus(l) {
     if (!l.expiry || isNaN(new Date(l.expiry + 'T00:00:00'))) return { code: 'none', label: 'No expiry set', cls: '' };
     const d = Math.floor((new Date(l.expiry + 'T00:00:00') - today()) / 864e5);
@@ -1189,32 +1266,115 @@ table.t tbody tr:hover td { background: var(--panel2); }
     if (d <= 365) return { code: 'warn', label: `${Math.round(d / 30)} months left`, cls: 'soon' };
     return { code: 'ok', label: `${Math.round(d / 30)} months left`, cls: 'pay' };
   }
-  const dmy = iso => iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : '–';
+  const inStyle = 'padding:6px 8px;font-size:13px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font:inherit';
   function drawLeases() {
-    startLeases();
+    startOwnerData();
     const box = $('#v-lease');
-    if (!leases) { box.innerHTML = leaseErr ? `<p class="empty">Could not read the leases from BOA reports (${esc(leaseErr)}). <a href="${BOA_URL}" target="_blank" rel="noopener">Open BOA reports</a></p>` : '<p class="loading">Loading the leases from BOA reports…</p>'; return; }
-    const rows = Object.keys(leases).map(loc => ({ loc, ...(leases[loc] || {}) })).map(l => ({ ...l, st: leaseStatus(l) }));
+    if (!leaseRows) { box.innerHTML = ownErr ? `<p class="empty">Could not load the leases (${esc(ownErr)}). The database rules may not be published yet.</p>` : '<p class="loading">Loading the leases…</p>'; return; }
+    const rows = leaseRows.map(l => ({ ...l, st: leaseStatus(l) }));
     const order = { expired: 0, urgent: 1, warn: 2, ok: 3, none: 4 };
-    rows.sort((a, b) => order[a.st.code] - order[b.st.code] || String(a.expiry || '9999').localeCompare(String(b.expiry || '9999')) || a.loc.localeCompare(b.loc));
+    rows.sort((a, b) => order[a.st.code] - order[b.st.code] || String(a.expiry || '9999').localeCompare(String(b.expiry || '9999')) || String(a.loc).localeCompare(String(b.loc)));
     const n = c => rows.filter(r => r.st.code === c).length;
-    box.innerHTML = `
-      <p class="lede" style="margin:0 0 14px">Live from <a href="${BOA_URL}" target="_blank" rel="noopener">BOA reports</a>. Add or change a lease there and it updates here.${leaseAt ? ' Last change ' + esc(ago(leaseAt)) + '.' : ''}</p>
+    box.innerHTML = `${boaCard()}
       <div class="cards">
-        <div class="stat"><p class="k">Leases tracked</p><p class="v">${rows.length}</p><p class="s">${pl(rows.filter(r => r.fileUrl).length, 'agreement')} attached</p></div>
+        <div class="stat"><p class="k">Leases tracked</p><p class="v">${rows.length}</p><p class="s">${pl(rows.filter(r => r.fileParts).length, 'agreement')} attached</p></div>
         <div class="stat"><p class="k">Expiring within 6 months</p><p class="v" style="color:${n('urgent') + n('expired') ? 'var(--err)' : 'inherit'}">${n('urgent')}</p><p class="s">${n('expired') ? `<b style="color:var(--err)">${n('expired')} already expired</b>` : 'none expired'}</p></div>
         <div class="stat"><p class="k">Expiring within 12 months</p><p class="v" style="color:${n('warn') ? '#95600a' : 'inherit'}">${n('warn')}</p><p class="s">6 to 12 months left</p></div>
-        <div class="stat"><p class="k">No expiry set</p><p class="v">${n('none')}</p><p class="s">fill in on BOA reports</p></div>
+        <div class="stat"><p class="k">No expiry set</p><p class="v">${n('none')}</p><p class="s">add the dates below</p></div>
       </div>
       <div class="box">
-        <div class="boxh"><h3>Lease agreements</h3><div class="picker noprint"><button class="btn" type="button" id="lcsv">Download CSV</button></div></div>
-        ${rows.length ? `<div class="tw"><table class="t"><thead><tr><th>Location</th><th>Commencement</th><th>Expiry</th><th>Status</th><th>Agreement</th></tr></thead><tbody>
-          ${rows.map(r => `<tr><td class="l"><b>${esc(r.loc)}</b>${r.notes ? `<div class="rs">${esc(r.notes)}</div>` : ''}</td><td>${esc(dmy(r.commencement))}</td><td>${esc(dmy(r.expiry))}</td>
+        <div class="boxh"><h3>Lease agreements</h3><div class="picker noprint">
+          <input class="in" id="l-new" placeholder="New lease: location" maxlength="80" aria-label="New lease location"><button class="btn" type="button" id="l-add">Add lease</button>
+          <button class="btn" type="button" id="lcsv">Download CSV</button></div></div>
+        ${rows.length ? `<div class="tw"><table class="t"><thead><tr><th>Location</th><th>Commencement</th><th>Expiry</th><th>Status</th><th>Agreement</th><th></th></tr></thead><tbody>
+          ${rows.map(r => `<tr data-l="${esc(r.id)}"><td class="l"><b>${esc(r.loc)}</b><input class="noprint" data-f="notes" value="${esc(r.notes || '')}" placeholder="Notes" maxlength="300" style="${inStyle};display:block;margin-top:4px;width:100%"></td>
+            <td><input type="date" data-f="commencement" value="${esc(r.commencement || '')}" style="${inStyle}"></td>
+            <td><input type="date" data-f="expiry" value="${esc(r.expiry || '')}" style="${inStyle}"></td>
             <td><span class="chip ${r.st.cls}">${esc(r.st.label)}</span></td>
-            <td>${r.fileUrl && /^https:\/\//.test(r.fileUrl) ? `<a class="btn sm" style="text-decoration:none;color:inherit" href="${esc(r.fileUrl)}" target="_blank" rel="noopener">Open PDF</a>` : '<span style="color:var(--muted)">No PDF</span>'}</td></tr>`).join('')}
-          </tbody></table></div>` : '<p class="empty">No leases on BOA reports yet.</p>'}
+            <td>${r.fileParts ? `<button class="btn sm" type="button" data-la="open">Open PDF</button> ` : ''}<label class="btn sm attach noprint">${r.fileParts ? 'Replace' : 'Upload PDF'}<input type="file" accept="application/pdf,image/*" data-la="file"></label></td>
+            <td><button class="btn sm danger noprint" type="button" data-la="del" aria-label="Remove ${esc(r.loc)}">×</button></td></tr>`).join('')}
+          </tbody></table></div>` : '<p class="empty">No leases yet. Copy them from BOA reports above, or add one.</p>'}
       </div>`;
-    $('#lcsv').onclick = () => download('BOA leases.csv', [['Location', 'Commencement', 'Expiry', 'Status', 'Notes', 'PDF'], ...rows.map(r => [r.loc, r.commencement || '', r.expiry || '', r.st.label, r.notes || '', r.fileUrl || ''])]);
+    $('#boa-go').onclick = e => importBoa(e.target);
+    $('#lcsv').onclick = () => download('Leases.csv', [['Location', 'Commencement', 'Expiry', 'Status', 'Notes', 'Agreement'], ...rows.map(r => [r.loc, r.commencement || '', r.expiry || '', r.st.label, r.notes || '', r.fileParts ? r.fileName || 'yes' : ''])]);
+    $('#l-add').onclick = async () => {
+      const loc = $('#l-new').value.trim(); if (!loc) { $('#l-new').focus(); return; }
+      const id = 'l_' + slug(loc);
+      if (rows.some(r => r.id === id)) { alert('There is already a lease for ' + loc + '.'); return; }
+      try { await lcol.doc(id).set({ loc, commencement: '', expiry: '', notes: '', fileName: '', fileParts: 0, fileSize: 0, boaUrl: '', from: 'desk', by: me.email, at: new Date().toISOString() }); }
+      catch (x) { alert('Not saved: ' + (x.code || x.message)); }
+    };
+    box.onchange = async e => {
+      const tr = e.target.closest('[data-l]'); if (!tr) return;
+      const l = rows.find(r => r.id === tr.dataset.l);
+      try {
+        if (e.target.dataset.f) await lcol.doc(l.id).update({ [e.target.dataset.f]: e.target.value.trim(), by: me.email, at: new Date().toISOString() });
+        if (e.target.dataset.la === 'file' && e.target.files[0]) { e.target.closest('label').firstChild.textContent = 'Uploading…'; await saveLeaseFile(l.id, e.target.files[0], e.target.files[0].name); }
+      } catch (x) { alert('Not saved: ' + (x.code || x.message)); }
+    };
+    box.onclick = async e => {
+      const b = e.target.closest('button[data-la]'); if (!b) return;
+      const l = rows.find(r => r.id === b.closest('[data-l]').dataset.l);
+      if (b.dataset.la === 'open') openLeaseFile(l);
+      if (b.dataset.la === 'del' && confirm(`Remove the lease for ${l.loc}?`)) {
+        try { for (let i = 0; i < (l.fileParts || 0); i++) await lcol.doc(l.id).collection('parts').doc(String(i)).delete(); await lcol.doc(l.id).delete(); }
+        catch (x) { alert('Not removed: ' + (x.code || x.message)); }
+      }
+    };
+  }
+
+  const PROP_COLS = [['name', 'Property', 'text'], ['erf', 'ERF', 'text'], ['ratesAccount', 'Rates account', 'text'], ['hasBodyCorp', 'Body corp', 'tick'],
+    ['outstanding', 'Outstanding', 'num'], ['hasBond', 'Bond', 'tick'], ['bondOutstanding', 'Bond owing', 'num'], ['bondMonthly', 'Bond a month', 'num'], ['valuation', 'Valuation', 'num']];
+  function drawProps() {
+    startOwnerData();
+    const box = $('#v-prop');
+    if (!props) { box.innerHTML = ownErr ? `<p class="empty">Could not load the properties (${esc(ownErr)}). The database rules may not be published yet.</p>` : '<p class="loading">Loading the properties…</p>'; return; }
+    const rows = props.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const tot = k => rows.reduce((a, p) => a + (k === 'bondOutstanding' || k === 'bondMonthly' ? (p.hasBond ? num(p[k]) : 0) : num(p[k])), 0);
+    const pays = ledger.slice().sort((a, b) => String(b.paidAt).localeCompare(String(a.paidAt)));
+    const cell = (p, [k, , t]) => t === 'tick' ? `<td><input type="checkbox" data-f="${k}" ${p[k] ? 'checked' : ''} aria-label="${k}"></td>`
+      : t === 'num' ? `<td>${(k === 'bondOutstanding' || k === 'bondMonthly') && !p.hasBond ? '<span style="color:var(--muted)">–</span>' : `<input data-f="${k}" inputmode="decimal" value="${num(p[k]) ? num(p[k]).toFixed(2) : ''}" placeholder="0" style="${inStyle};width:120px;text-align:right">`}</td>`
+      : `<td class="${k === 'name' ? 'l' : ''}"><input data-f="${k}" value="${esc(p[k] || '')}" maxlength="120" style="${inStyle};width:${k === 'name' ? '220px' : '130px'}${k === 'name' ? ';font-weight:600' : ''}"></td>`;
+    box.innerHTML = `${boaCard()}
+      <div class="cards">
+        <div class="stat"><p class="k">Properties</p><p class="v">${rows.length}</p><p class="s">${pl(rows.filter(p => p.hasBond).length, 'with a bond', 'with a bond')}</p></div>
+        <div class="stat"><p class="k">Total valuation</p><p class="v">${esc(money0(tot('valuation')))}</p><p class="s">current valuations</p></div>
+        <div class="stat"><p class="k">Bonds owing</p><p class="v">${esc(money0(tot('bondOutstanding')))}</p><p class="s">${esc(money0(tot('bondMonthly')))} a month</p></div>
+        <div class="stat"><p class="k">Equity</p><p class="v">${esc(money0(tot('valuation') - tot('bondOutstanding')))}</p><p class="s">valuation less bonds</p></div>
+        <div class="stat"><p class="k">Rates and levies due</p><p class="v">${esc(money0(tot('outstanding')))}</p><p class="s">${pl(rows.filter(p => num(p.outstanding) > 0).length, 'property', 'properties')}</p></div>
+      </div>
+      <div class="box">
+        <div class="boxh"><h3>Properties</h3><div class="picker noprint">
+          <input class="in" id="p-new" placeholder="New property: name or address" maxlength="120" aria-label="New property"><button class="btn" type="button" id="p-add">Add property</button>
+          <button class="btn" type="button" id="prcsv">Download CSV</button></div></div>
+        ${rows.length ? `<div class="tw"><table class="t"><thead><tr>${PROP_COLS.map(c => `<th>${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>
+          ${rows.map(p => `<tr data-p="${esc(p.id)}">${PROP_COLS.map(c => cell(p, c)).join('')}<td><button class="btn sm danger noprint" type="button" data-pa="del" aria-label="Remove ${esc(p.name)}">×</button></td></tr>`).join('')}
+          <tr class="tot"><td>Total</td><td></td><td></td><td></td><td>${esc(money0(tot('outstanding')))}</td><td></td><td>${esc(money0(tot('bondOutstanding')))}</td><td>${esc(money0(tot('bondMonthly')))}</td><td>${esc(money0(tot('valuation')))}</td><td></td></tr>
+          </tbody></table></div>` : '<p class="empty">No properties yet. Copy them from BOA reports above, or add one.</p>'}
+      </div>
+      <div class="box"><h3>Payment history (${pays.length})</h3>
+        ${pays.length ? `<ul class="rlist">${pays.map(e => `<li><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span>${esc(e.propertyName || (rows.find(p => p.id === e.propertyId) || {}).name || 'Property')}</span><b style="white-space:nowrap">${esc(money(e.amount))}</b></div>
+          <div class="rs">${e.paidAt ? esc(fmtDay(e.paidAt.slice(0, 10))) + ' ' + esc(e.paidAt.slice(0, 4)) : ''}${e.method ? ' · ' + esc(e.method) : ''}${e.paidBy ? ' · ' + esc(e.paidBy) : ''}${e.note ? ' · ' + esc(e.note) : ''}</div></li>`).join('')}</ul>` : '<p class="empty">No payments recorded.</p>'}
+      </div>`;
+    $('#boa-go').onclick = e => importBoa(e.target);
+    $('#prcsv').onclick = () => download('Properties.csv', [PROP_COLS.map(c => c[1]), ...rows.map(p => PROP_COLS.map(([k, , t]) => t === 'tick' ? (p[k] ? 'yes' : 'no') : t === 'num' ? num(p[k]).toFixed(2) : p[k] || ''))]);
+    $('#p-add').onclick = async () => {
+      const name = $('#p-new').value.trim(); if (!name) { $('#p-new').focus(); return; }
+      try { await pcol.add({ name, erf: '', ratesAccount: '', hasBodyCorp: false, outstanding: 0, hasBond: false, bondOutstanding: 0, bondMonthly: 0, valuation: 0, from: 'desk', by: me.email, at: new Date().toISOString() }); }
+      catch (x) { alert('Not saved: ' + (x.code || x.message)); }
+    };
+    box.onchange = async e => {
+      const tr = e.target.closest('[data-p]'), k = e.target.dataset.f; if (!tr || !k) return;
+      const t = (PROP_COLS.find(c => c[0] === k) || [])[2];
+      const v = t === 'tick' ? e.target.checked : t === 'num' ? numOr0(String(e.target.value).replace(/[^\d.-]/g, '')) : e.target.value.trim();
+      try { await pcol.doc(tr.dataset.p).update({ [k]: v, by: me.email, at: new Date().toISOString() }); }
+      catch (x) { alert('Not saved: ' + (x.code || x.message)); }
+    };
+    box.onclick = async e => {
+      const b = e.target.closest('button[data-pa]'); if (!b) return;
+      const p = rows.find(r => r.id === b.closest('[data-p]').dataset.p);
+      if (confirm(`Remove ${p.name || 'this property'}? Its payment history stays.`)) { try { await pcol.doc(p.id).delete(); } catch (x) { alert('Not removed: ' + (x.code || x.message)); } }
+    };
   }
 
   // ---------- monthly recap ----------
