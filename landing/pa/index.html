@@ -234,11 +234,11 @@ table.t tbody tr:hover td { background: var(--panel2); }
     </div>
   </div>
   <nav class="views hidden" id="views" aria-label="Views">
-    <button type="button" data-view="board" aria-pressed="true">Board</button>
+    <button type="button" data-view="board" aria-pressed="true">Tasks</button>
     <button type="button" data-view="pay" aria-pressed="false">Payments</button>
     <button type="button" data-view="recap" aria-pressed="false">Monthly recap</button>
   </nav>
-  <div id="app"><p class="loading">Loading the board…</p></div>
+  <div id="app"><p class="loading">Loading the tasks…</p></div>
   <div id="v-pay" class="hidden"></div>
   <div id="v-recap" class="hidden"></div>
 </main>
@@ -353,7 +353,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
       w = await whoAmI({ email: asEm, emailVerified: true, displayName: new URLSearchParams(location.search).get('name') || '' });
       startPreview(w);
     }
-    if (!w) { $('#app').innerHTML = `<p class="loading">This board is only for ${esc(PA_PEOPLE.join(', '))}. Sign out on the home page and sign in with Google using one of those emails.</p>`; return; }
+    if (!w) { $('#app').innerHTML = `<p class="loading">Josh&#39;s Desk is only for ${esc(PA_PEOPLE.join(', '))}. Sign out on the home page and sign in with Google using one of those emails.</p>`; return; }
     me = w;
     seen = store.get(SEEN()) || {};
     $('#who').textContent = me.owner ? `${me.name} · owner` : me.name;
