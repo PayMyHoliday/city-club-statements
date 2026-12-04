@@ -56,7 +56,7 @@ window.PA_OWNER_EMAILS = ['josh@thehappyhomeza.com', 'josh@boasouthafrica.com'];
 // Emails are switched off for now (Joshua, 2026-12-04): put 'faaria@boasouthafrica.com' back in email to switch them on.
 window.PA_NOTIFY = { name: 'Faaria', pa: 'faaria@boasouthafrica.com', email: '', from: 'josh@boasouthafrica.com', fromName: 'Josh du Preez' };
 // The task types in the Type list.
-window.PA_CATEGORIES = ['Lease', 'Traffic fine', 'Property rates', 'Meeting', 'Payment', 'Municipal', 'Insurance', 'Other'];
+window.PA_CATEGORIES = ['Lease', 'Traffic fine', 'Property rates', 'Meeting', 'Payment', 'Municipal', 'Insurance', 'For Josh', 'Other'];
 // Claude on the PA board: reads invoice photos and PDFs and answers questions about a task.
 // Needs ANTHROPIC_API_KEY set in Netlify (project citycluboperations). Set to false to hide it.
 window.PA_CLAUDE = true;

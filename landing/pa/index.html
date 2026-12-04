@@ -131,6 +131,10 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
 @media (max-width: 860px) { .extra { grid-template-columns: 1fr 1fr; } }
 .attach { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .attach input { display: none; }
+.foryou { background: #fff7e6; border: 1px solid #f3d9a4; border-radius: 16px; padding: 14px 16px; margin: 0 0 14px; }
+.foryou h3 { margin: 0 0 2px; font-size: 16px; }
+.foryou .sub { margin: 0 0 10px; color: #7a6a4a; font-size: 13px; }
+.fylist { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
 .asbar { background: #1d1b22; color: #fff; border-radius: 14px; padding: 12px 16px; margin: 0 0 16px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: 14px; }
 .asbar .btn { background: #fff; color: #1d1b22; }
 .quick { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
@@ -384,7 +388,9 @@ table.t tbody tr:hover td { background: var(--panel2); }
     $('#app').innerHTML = `
       <div class="row quick">
         <label class="btn primary attach big">Upload invoice or payment<input type="file" id="b-files" accept="image/*,application/pdf" multiple></label>
-        <span class="busy" id="b-msg">${payMsg ? esc(payMsg) : 'Take a photo or pick a PDF. ' + (AI ? 'Claude reads it, fills in the amount, who to pay and the due date, and it lands in To do.' : 'It lands in To do.')}</span>
+        ${me.owner ? '' : '<label class="btn attach big">Send Josh a document<input type="file" id="j-files" accept="image/*,application/pdf" multiple></label>'}
+        <span class="busy" id="b-msg">${payMsg ? esc(payMsg) : (me.owner ? 'Take a photo or pick a PDF. ' + (AI ? 'Claude reads it, fills in the amount, who to pay and the due date, and it lands in To do.' : 'It lands in To do.')
+          : 'Take a photo or pick a PDF. Invoices to pay: Upload invoice' + (AI ? ' (Claude fills in the details)' : '') + '. Anything Josh must see or sign: Send Josh a document.')}</span>
       </div>
       <form class="add" id="add" novalidate>
         <input class="in" id="a-title" maxlength="140" placeholder="${me.owner ? 'New task, e.g. Pay rates for Unit 819' : 'Add a task, or just attach an invoice'}" aria-label="Task">
@@ -402,6 +408,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
         </div>
       </form>
       <datalist id="payees"></datalist><datalist id="places"></datalist>
+      <section class="foryou hidden" id="foryou" aria-label="Documents sent to Josh"></section>
       <div class="tabs" id="tabs" role="group" aria-label="Show tasks"></div>
       <div class="board" id="board"></div>`;
     const title = $('#a-title');
@@ -471,6 +478,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
     const opts = k => [...new Set(tasks.map(t => String(t[k] || '').trim()).filter(Boolean))].sort().map(v => `<option value="${esc(v)}">`).join('');
     if ($('#payees')) { $('#payees').innerHTML = opts('payee'); $('#places').innerHTML = opts('place'); }
     if (view !== 'board') return;
+    drawForYou();
     const all = filtered();
     const cutoff = new Date(Date.now() - DONE_DAYS * 864e5).toISOString();
     const by = {}; STATUSES.forEach(s => by[s.id] = []);
@@ -875,7 +883,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
   }
   function render() { draw(); if (view === 'pay') drawPay(); if (view === 'recap') drawRecap(); }
   // Payments page: upload an invoice straight from here (same as attaching one on the Board).
-  document.addEventListener('change', e => { if (e.target && (e.target.id === 'p-files' || e.target.id === 'b-files')) quickInvoice([...e.target.files], e.target); });
+  document.addEventListener('change', e => { if (e.target && (e.target.id === 'p-files' || e.target.id === 'b-files')) quickInvoice([...e.target.files], e.target); if (e.target && e.target.id === 'j-files') sendDoc([...e.target.files], e.target); });
   let payMsg = '';
   // ---------- tell the PA about a new task (email via the mailer outbox, WhatsApp via pa-notify) ----------
   const NOTIFY = window.PA_NOTIFY || {};
@@ -929,6 +937,40 @@ table.t tbody tr:hover td { background: var(--panel2); }
     }
     if (input) input.value = '';
     msg().textContent = n ? `${pl(n, 'invoice')} added${AI ? '. Claude is reading ' + (n === 1 ? 'it' : 'them') + ' now' : ''}.` : '';
+  }
+  // ---------- "Send Josh a document": a photo or PDF that needs Josh's attention ----------
+  const FOR_OWNER = CATS.includes('For Josh') ? 'For Josh' : 'Other';
+  async function sendDoc(files, input) {
+    if (!files.length) return;
+    const msg = () => ({ set textContent(v) { payMsg = v; const el = $('#b-msg'); if (el) el.textContent = v; } });
+    const now = new Date().toISOString();
+    let last = '', n = 0;
+    for (const f of files) {
+      msg().textContent = 'Sending ' + f.name + '…';
+      try {
+        const name = f.name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_-]+/g, ' ').trim();
+        const ref = await col.add({
+          title: `${me.name} sent you: ${/^(img|image|scan|photo|whatsapp|pxl|dsc)\b/i.test(name) || !name ? 'a photo' : name}`.slice(0, 140),
+          notes: '', cat: FOR_OWNER, forOwner: true, due: '', urgent: false, status: 'todo',
+          createdAt: now, createdBy: me.email, createdName: me.name, amount: 0, payee: '', place: '', paidOn: '', payRef: '', files: 0,
+          updates: [entry('', { kind: 'created' })], ...stamp()
+        });
+        markSeen({ id: ref.id, updatedAt: now });
+        await upload(ref.id, f);
+        last = ref.id; n++;
+      } catch (x) { alert('Could not send ' + f.name + ': ' + (x.code || x.message)); }
+    }
+    if (input) input.value = '';
+    msg().textContent = n ? `${pl(n, 'document')} sent to Josh. Add a note in the task so he knows what to do with it.` : '';
+    if (n === 1 && last) openDrawer(last);
+  }
+  // Josh's view: documents sent to him that are not done yet, above the board
+  function drawForYou() {
+    const box = $('#foryou'); if (!box) return;
+    const list = me.owner ? tasks.filter(t => t.forOwner && t.status !== 'done').sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))) : [];
+    box.classList.toggle('hidden', !list.length);
+    box.innerHTML = list.length ? `<h3>Sent to you · ${list.length}</h3><p class="sub">Documents your team sent for your attention. Open one to see the file, reply, and mark it Done when handled.</p><div class="fylist">${list.map(card).join('')}</div>` : '';
+    box.onclick = e => { const c = e.target.closest('.task'); if (c) openDrawer(c.dataset.id); };
   }
   function download(name, rows) {
     const csv = rows.map(r => r.map(c => { const v = String(c == null ? '' : c); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\n');
