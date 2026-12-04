@@ -16,7 +16,7 @@
 :root {
   --bg: #f6f5fa; --panel: #ffffff; --panel2: #f3f2f7; --line: #e7e5ee;
   --ink: #16151a; --muted: #6b6878; --orchid: #a63fd6; --orchid-soft: #f4e8fb; --err: #d33b3b;
-  --todo: #6b6878; --doing: #2f6fe0; --waiting: #d98a00; --done: #1f9a6c;
+  --todo: #d33b3b; --doing: #d99a00; --waiting: #f2cf3a; --done: #1f9a6c; /* red, dark yellow, light yellow, green (Joshua) */
   --shadow: 0 1px 2px rgba(22,21,26,.04), 0 6px 20px rgba(22,21,26,.06);
   color-scheme: light;
 }
@@ -105,6 +105,7 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
 .seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .seg button { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 9px 4px; font-weight: 600; font-size: 13px; cursor: pointer; }
 .seg button[aria-pressed=true] { background: var(--c); border-color: var(--c); color: #fff; }
+.seg button[data-st=waiting][aria-pressed=true] { color: #16151a; }
 @media (max-width: 420px) { .seg { grid-template-columns: 1fr 1fr; } }
 .feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .feed li { background: var(--panel2); border-radius: 12px; padding: 9px 12px; font-size: 14px; }
