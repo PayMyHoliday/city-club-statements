@@ -72,6 +72,10 @@ service cloud.firestore {
     match /access/{id} {
       allow read: if id == email();
     }
+    // cityclubops.co.za landing page: each person's own tile order (Reorder button), so it follows them across devices.
+    match /prefs/{id} {
+      allow read, write: if id == email();
+    }
     // cityclubops.co.za Executive PA board (landing/pa/): ONLY these four people, signed in with Google so the
     // email is proven (Joshua, 2026-12-03). Must match PA_EMAILS / PA_OWNER_EMAILS in landing/config.js.
     // Everyone on the list can see every task, add their own, post updates and change the status, and edit

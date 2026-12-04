@@ -113,6 +113,30 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
 .lbtn:focus-visible { outline: 3px solid var(--orchid); outline-offset: 2px; }
 .tile.soon { cursor: default; box-shadow: none; background: #fbfbfd; border-style: dashed; }
 .tile.soon .pic { filter: grayscale(.6); opacity: .75; }
+/* Reorder tiles: each person's own order (saved in Firestore prefs/{email} and this browser) */
+.subrow { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; margin: 0 0 26px; flex-wrap: wrap; }
+.subrow.hidden { display: none; }
+.subrow .sub { margin: 0; flex: 1 1 260px; }
+.subrow .acts { display: flex; gap: 8px; }
+.btn.ghost { background: var(--panel); border: 1px solid var(--line); color: var(--ink); padding: 8px 16px; font-size: 13px; }
+.btn.ghost:hover { background: var(--panel2); }
+.btn.dark { background: var(--ink); color: #fff; border: 1px solid var(--ink); padding: 8px 18px; font-size: 13px; }
+.btn.dark:hover { background: #000; }
+.btn.hidden { display: none; }
+.btn:focus-visible { outline: 3px solid var(--orchid); outline-offset: 2px; }
+.ord { display: none; }
+.grid.editing .tile { cursor: grab; user-select: none; -webkit-user-select: none; border-style: dashed; border-color: color-mix(in srgb, var(--orchid) 45%, var(--line)); }
+.grid.editing a.tile:hover { transform: none; }
+.grid.editing .go, .grid.editing .tfoot { display: none; }
+.grid.editing .ord { display: flex; gap: 6px; align-items: center; margin-top: auto; }
+.ord button { appearance: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; font-size: 16px; cursor: pointer; display: grid; place-items: center; padding: 0; }
+.ord button:hover:not(:disabled) { background: var(--panel2); }
+.ord button:disabled { opacity: .35; cursor: default; }
+.ord .grip { width: auto; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 600; gap: 6px; display: inline-flex; background: var(--panel2); cursor: grab; touch-action: none; }
+.ord .grip { white-space: nowrap; }
+@media (max-width: 560px) { .ord .grip span { display: none; } .ord .grip { width: 36px; padding: 0; justify-content: center; font-size: 16px; } }
+.tile.dragging { opacity: .6; transform: scale(.97); box-shadow: 0 14px 32px rgba(22,21,26,.16); cursor: grabbing; }
+.grid.editing .tile.dragging:hover { transform: scale(.97); }
 /* Word of the day (shown to WORD_EMAILS only) */
 .wod { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.4fr) auto; gap: 14px 28px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 20px 24px; box-shadow: var(--shadow); margin: 18px 0 26px; }
 .wod-k { font-size: 12px; font-weight: 600; color: var(--orchid); margin: 0 0 2px; }
@@ -193,7 +217,8 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
   <div class="asbar hidden" id="asbar" role="status"></div>
   <h2 class="hello" id="hello">Welcome back</h2>
   <section class="wod hidden" id="wod" aria-label="Word of the day"></section>
-  <p class="sub" id="homesub">Pick a business to open it. Each one has its own sign-in.</p>
+  <div class="subrow" id="homerow"><p class="sub" id="homesub">Pick a business to open it. Each one has its own sign-in.</p>
+    <div class="acts"><button class="btn ghost hidden" id="ordreset" type="button">Reset to default</button><button class="btn ghost hidden" id="reorder" type="button" aria-pressed="false">Reorder</button></div></div>
   <nav class="grid" id="grid" aria-label="City Club businesses"></nav>
   <section id="team" class="hidden" aria-labelledby="team-title"></section>
   <p class="foot">cityclubops.co.za</p>
@@ -363,6 +388,9 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     const abs = (path, url) => new URL(path, new URL(url, location.href)).href;
     const iconFor = a => a.icon || (a.url ? abs('/favicon.png', a.url) : '');
     const mine = APPS.map((a, i) => [a, i]).filter(([a]) => a.id === 'pa' && PA_PEOPLE.length ? paOk(user) : acc.owner || (acc.apps || []).includes(a.id));
+    const rank = byOrder(getOrder(user.email));
+    mine.sort((x, y) => rank(x[0].id, x[1]) - rank(y[0].id, y[1]));
+    editing = false; orderEmail = low(user.email);
     $('#homesub').textContent = mine.length ? 'Pick a business to open it. Each one has its own sign-in.' : 'No businesses have been opened for you yet. Ask the owner to tick them on the Team page.';
     $('#teambtn').classList.toggle('hidden', !acc.owner);
     renderWord(user);
@@ -396,9 +424,118 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
         else { const p = img.parentElement; p.textContent = p.dataset.ini; }
       });
     });
+    [...$('#grid').children].forEach((t, k) => { t.dataset.id = mine[k][0].id; });
+    editUi();
     paCount(user);
-    $('#grid').onclick = e => { const t = e.target.closest('a.tile, a.lbtn'); if (t) store.set(LAST_APP, APPS[+t.dataset.i].name); };
+    $('#grid').onclick = e => {
+      if (editing) {
+        e.preventDefault();
+        const b = e.target.closest('button[data-mv]');
+        if (b) moveTile(b.closest('.tile'), +b.dataset.mv);
+        return;
+      }
+      const t = e.target.closest('a.tile, a.lbtn'); if (t) store.set(LAST_APP, APPS[+t.dataset.i].name);
+    };
   }
+
+  // ---------- Reorder tiles ----------
+  // Each person's order is a list of tile ids. It is kept in this browser and in Firestore prefs/{email}
+  // so it follows them to other devices. Tiles not in the list (new ones) go at the end in config order.
+  let editing = false, orderEmail = '', drag = null;
+  const ORDER_KEY = em => 'cco-order-' + low(em);
+  const orderCache = {};
+  const cleanOrder = v => Array.isArray(v) ? v.filter(x => typeof x === 'string') : null;
+  function getOrder(em) {
+    em = low(em);
+    if (orderCache[em]) return orderCache[em];
+    try { const v = cleanOrder(JSON.parse(store.get(ORDER_KEY(em)) || 'null')); if (v) return v; } catch (x) { /* fine */ }
+    return [];
+  }
+  const byOrder = ord => (id, i) => { const k = ord.indexOf(id); return k < 0 ? 1000 + i : k; };
+  function applyOrder(ord) {
+    const g = $('#grid'), kids = [...g.children], rank = byOrder(ord);
+    kids.sort((x, y) => rank(x.dataset.id, +x.dataset.n) - rank(y.dataset.id, +y.dataset.n)).forEach(t => g.appendChild(t));
+    editUi();
+  }
+  function saveOrder() {
+    const em = orderEmail; if (!em) return;
+    const shown = [...$('#grid').children].map(t => t.dataset.id);
+    const ord = [...shown, ...getOrder(em).filter(id => !shown.includes(id))];
+    orderCache[em] = ord; store.set(ORDER_KEY(em), JSON.stringify(ord));
+    db.collection('prefs').doc(em).set({ order: ord, updatedAt: Date.now() }, { merge: true }).catch(() => { /* kept in this browser */ });
+  }
+  // Fetch the saved order from Firestore (another device may have changed it).
+  async function loadOrder(em) {
+    em = low(em);
+    try {
+      const d = await db.collection('prefs').doc(em).get();
+      const v = d.exists ? cleanOrder((d.data() || {}).order) : null;
+      if (!v) return false;
+      const changed = JSON.stringify(v) !== JSON.stringify(getOrder(em));
+      orderCache[em] = v;
+      if (em === low(meUser && meUser.email)) store.set(ORDER_KEY(em), JSON.stringify(v));
+      return changed;
+    } catch (x) { return false; }
+  }
+  function editUi() {
+    const g = $('#grid'), kids = [...g.children];
+    g.classList.toggle('editing', editing);
+    kids.forEach((t, k) => {
+      if (!t.dataset.n) t.dataset.n = APPS.findIndex(a => a.id === t.dataset.id);
+      let o = t.querySelector('.ord');
+      if (!o) {
+        t.insertAdjacentHTML('beforeend', `<div class="ord"><button type="button" data-mv="-1" aria-label="Move earlier" title="Move earlier">←</button><button type="button" data-mv="1" aria-label="Move later" title="Move later">→</button><button type="button" class="grip" tabindex="-1" aria-hidden="true">⠿<span> Drag</span></button></div>`);
+        o = t.querySelector('.ord');
+      }
+      o.children[0].disabled = k === 0; o.children[1].disabled = k === kids.length - 1;
+    });
+    const btn = $('#reorder');
+    btn.textContent = editing ? 'Done' : 'Reorder';
+    const viewingAs = !$('#asbar').classList.contains('hidden');
+    btn.className = 'btn ' + (editing ? 'dark' : 'ghost') + (kids.length > 1 && !viewingAs ? '' : ' hidden');
+    btn.setAttribute('aria-pressed', editing ? 'true' : 'false');
+    $('#ordreset').classList.toggle('hidden', !editing);
+    if (editing) $('#homesub').textContent = 'Drag the tiles into the order you like, or use the arrows. It saves as you go.';
+    else if (kids.length) $('#homesub').textContent = 'Pick a business to open it. Each one has its own sign-in.';
+  }
+  function stopEdit() { if (editing) { editing = false; editUi(); } }
+  $('#reorder').onclick = () => { editing = !editing; editUi(); if (!editing) saveOrder(); };
+  $('#ordreset').onclick = () => { applyOrder(APPS.map(a => a.id)); saveOrder(); };
+  function moveTile(t, dir) {
+    const g = $('#grid');
+    if (dir < 0 && t.previousElementSibling) g.insertBefore(t, t.previousElementSibling);
+    else if (dir > 0 && t.nextElementSibling) g.insertBefore(t.nextElementSibling, t);
+    editUi(); saveOrder();
+    const b = t.querySelector(`button[data-mv="${dir}"]`); (b && !b.disabled ? b : t.querySelector('button[data-mv]:not(:disabled)'))?.focus();
+  }
+  // Drag: with a mouse anywhere on the tile; on a phone or tablet by the "Drag" handle (so the page still scrolls).
+  $('#grid').addEventListener('pointerdown', e => {
+    if (!editing || (e.button && e.button !== 0)) return;
+    const t = e.target.closest('.tile'); if (!t || e.target.closest('button[data-mv]')) return;
+    if (e.pointerType !== 'mouse' && !e.target.closest('.grip')) return;
+    e.preventDefault();
+    drag = { t, id: e.pointerId };
+    try { t.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
+    t.classList.add('dragging');
+  });
+  $('#grid').addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    e.preventDefault();
+    if (e.clientY < 70) window.scrollBy(0, -14); else if (e.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const over = el && el.closest('#grid > .tile');
+    if (!over || over === drag.t) return;
+    const g = $('#grid'), kids = [...g.children];
+    if (kids.indexOf(drag.t) < kids.indexOf(over)) g.insertBefore(drag.t, over.nextElementSibling); else g.insertBefore(drag.t, over);
+  });
+  const endDrag = e => {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    drag.t.classList.remove('dragging'); drag = null;
+    editUi(); saveOrder();
+  };
+  $('#grid').addEventListener('pointerup', endDrag);
+  $('#grid').addEventListener('pointercancel', endDrag);
+  $('#grid').addEventListener('dragstart', e => { if (editing) e.preventDefault(); });
 
   // Josh's Desk (PA board) tile: how many tasks are open, and how many have news since this person last looked.
   async function paCount(user) {
@@ -479,6 +616,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     }
     meUser = user; meAcc = acc; $('#asbar').classList.add('hidden');
     renderHome(user, acc); show('home');
+    if (await loadOrder(user.email) && my === seq && !editing && $('#asbar').classList.contains('hidden')) applyOrder(getOrder(user.email));
   });
 
   // ---------- View as (owners): the home page exactly as a team member sees it ----------
@@ -495,13 +633,15 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
     bar.classList.remove('hidden');
     $('#asback').onclick = () => { bar.classList.add('hidden'); renderHome(meUser, meAcc); $('#teambtn').classList.toggle('hidden', !meAcc.owner); openTeam(); };
     if (!acc) {
-      $('#grid').innerHTML = ''; $('#wod').classList.add('hidden');
+      $('#grid').innerHTML = ''; $('#wod').classList.add('hidden'); editing = false; editUi();
       $('#hello').textContent = 'No access';
       $('#homesub').textContent = `${first} is paused, so ${first} cannot sign in at all.`;
     } else {
       renderHome(who, acc);
       // Josh's Desk opens in preview mode (read-only, as this person)
       $('#grid').querySelectorAll('a.tile').forEach(t => { if (APPS[+t.dataset.i].id === 'pa') t.href = 'pa/?as=' + encodeURIComponent(em) + '&name=' + encodeURIComponent(p.name || ''); });
+      // show the tiles in that person's own order
+      loadOrder(em).then(() => { if (!$('#asbar').classList.contains('hidden') && orderEmail === em) applyOrder(getOrder(em)); });
     }
     // keep the real owner's name in the top bar so it is clear who is signed in
     $('#who-first').textContent = friendly(meUser); $('#who-name').textContent = (meUser.email || '') + ' (preview)';
@@ -516,7 +656,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
   function closeTeam() {
     teamOpen = false;
     $('#team').classList.add('hidden'); $('#team').innerHTML = '';
-    $('#grid').classList.remove('hidden'); $('#homesub').classList.remove('hidden'); $('#wod').classList.toggle('hidden', !$('#wod').dataset.on);
+    $('#grid').classList.remove('hidden'); $('#homerow').classList.remove('hidden'); $('#wod').classList.toggle('hidden', !$('#wod').dataset.on);
     $('#teambtn').textContent = 'Team'; $('#teambtn').setAttribute('aria-expanded', 'false');
     if (homeHello) $('#hello').textContent = homeHello;
   }
@@ -524,7 +664,7 @@ a.tile:hover .go { background: var(--ink); color: #fff; }
 
   async function openTeam() {
     teamOpen = true;
-    $('#grid').classList.add('hidden'); $('#homesub').classList.add('hidden'); $('#wod').classList.add('hidden');
+    stopEdit(); $('#grid').classList.add('hidden'); $('#homerow').classList.add('hidden'); $('#wod').classList.add('hidden');
     $('#teambtn').textContent = 'Businesses'; $('#teambtn').setAttribute('aria-expanded', 'true');
     $('#hello').textContent = 'Team access';
     $('#team').classList.remove('hidden');
