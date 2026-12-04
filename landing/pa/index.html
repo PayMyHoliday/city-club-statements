@@ -896,7 +896,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
     ].filter((l, i, a) => l !== '' || (a[i - 1] !== '' && i > 0));
     const now = new Date().toISOString();
     const jobs = [db.collection('outbox').add({
-      kind: 'pa', taskId, to: [to], fromName: "Josh's Desk", subject: `${t.urgent ? 'URGENT: ' : ''}New task from ${who}: ${t.title}`.slice(0, 180),
+      kind: 'pa', taskId, to: [to], sendAs: low(NOTIFY.from || ''), fromName: NOTIFY.fromName || "Josh's Desk", subject: `${t.urgent ? 'URGENT: ' : ''}New task from ${who}: ${t.title}`.slice(0, 180),
       body: lines.join('\n'), filename: '', pdf: '', sendAt: now, status: 'queued', at: now, by: me.email
     }).then(() => 'email', () => '')];
     jobs.push(auth.currentUser.getIdToken().then(tok => fetch('/.netlify/functions/pa-notify', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: JSON.stringify({ taskId }) }))
