@@ -115,6 +115,15 @@ service cloud.firestore {
       allow read: if paTeam();
       allow write: if paTeam() && request.resource.data.by == email();
     }
+    // Josh's Desk owner-only records copied from BOA reports (Leases + Property tabs): leases with their PDFs, properties
+    // (account numbers, bonds, valuations), property payments, and the note of when they were copied.
+    match /paleases/{id} {
+      allow read, write: if paBoss();
+      match /parts/{n} { allow read, write: if paBoss(); }
+    }
+    match /paprops/{id} { allow read, write: if paBoss(); }
+    match /paledger/{id} { allow read, write: if paBoss(); }
+    match /pameta/{id} { allow read, write: if paBoss(); }
     // rental invoices read from the accounts@boasouthafrica.com inbox by scripts/Inbox.gs (runs as the mailer login)
     match /rentinv/{id} {
       allow read: if paTeam() || mailer();
