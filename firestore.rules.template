@@ -111,6 +111,13 @@ service cloud.firestore {
       allow read: if paTeam();
       allow write: if paTeam() && request.resource.data.by == email();
     }
+    // rental invoices read from the accounts@boasouthafrica.com inbox by scripts/Inbox.gs (runs as the mailer login)
+    match /rentinv/{id} {
+      allow read: if paTeam() || mailer();
+      allow create: if mailer();
+      allow update: if paTeam() && request.resource.data.by == email()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'paidOn', 'taskId', 'hidden', 'by', 'at', 'amount', 'due', 'property']);
+    }
     // the email wording set in Email settings (accounts only reads it)
     match /config/mail {
       allow read: if can('email');

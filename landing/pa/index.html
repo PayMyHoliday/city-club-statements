@@ -237,10 +237,12 @@ table.t tbody tr:hover td { background: var(--panel2); }
     <button type="button" data-view="board" aria-pressed="true">Tasks</button>
     <button type="button" data-view="pay" aria-pressed="false">Payments</button>
     <button type="button" data-view="recap" aria-pressed="false">Monthly recap</button>
+    <button type="button" data-view="rent" aria-pressed="false">Rentals</button>
   </nav>
   <div id="app"><p class="loading">Loading the tasks…</p></div>
   <div id="v-pay" class="hidden"></div>
   <div id="v-recap" class="hidden"></div>
+  <div id="v-rent" class="hidden"></div>
 </main>
 
 <script src="../config.js"></script>
@@ -363,7 +365,11 @@ table.t tbody tr:hover td { background: var(--panel2); }
     shell();
     $('#views').classList.remove('hidden');
     $('#views').onclick = e => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); };
-    setView(['pay', 'recap'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'board');
+    setView(['pay', 'recap', 'rent'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'board');
+    db.collection('rentinv').onSnapshot(snap => {
+      rents = snap.docs.map(d => ({ id: d.id, ...d.data() })); rentErr = '';
+      if (view === 'rent') drawRent();
+    }, err => { rentErr = err.code || 'error'; if (view === 'rent') drawRent(); });
     unsub = col.onSnapshot(snap => {
       tasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       render();
@@ -887,10 +893,11 @@ table.t tbody tr:hover td { background: var(--panel2); }
     $('.tools').classList.toggle('hidden', v !== 'board');
     $('#v-pay').classList.toggle('hidden', v !== 'pay');
     $('#v-recap').classList.toggle('hidden', v !== 'recap');
+    $('#v-rent').classList.toggle('hidden', v !== 'rent');
     try { history.replaceState(null, '', v === 'board' ? location.pathname : '#' + v); } catch (x) { /* fine */ }
     render();
   }
-  function render() { draw(); if (view === 'pay') drawPay(); if (view === 'recap') drawRecap(); }
+  function render() { draw(); if (view === 'pay') drawPay(); if (view === 'recap') drawRecap(); if (view === 'rent') drawRent(); }
   // Payments page: upload an invoice straight from here (same as attaching one on the Board).
   document.addEventListener('change', e => { const id = e.target && e.target.id; if (['p-files', 'b-files', 'p-cam', 'b-cam'].includes(id)) quickInvoice([...e.target.files], e.target); if (id === 'j-files' || id === 'j-cam') sendDoc([...e.target.files], e.target); });
   let payMsg = '';
@@ -1057,6 +1064,84 @@ table.t tbody tr:hover td { background: var(--panel2); }
     $('#pcsv').onclick = () => download(`PA payments ${payYear}.csv`, [['Date paid', 'Task', 'Type', 'Paid to', 'Property or unit', 'Reference', 'Amount (R)'],
       ...yearPaid.sort((a, b) => a.paidOn.localeCompare(b.paidOn)).map(t => [t.paidOn, t.title, t.cat, t.payee, t.place, t.payRef, num(t.amount).toFixed(2)])]);
     listen($('#v-pay'), e => { const b = e.target.closest('[data-m]'); if (b) { payMonth = payMonth === b.dataset.m ? '' : b.dataset.m; drawPay(); } });
+  }
+
+  // ---------- rental invoices read from the accounts@boasouthafrica.com inbox (scripts/Inbox.gs -> rentinv) ----------
+  let rents = [], rentErr = '', rentMonth = '', rentAll = false, rentMsg = '';
+  const RENT_INBOX = window.PA_RENT_INBOX || 'accounts@boasouthafrica.com';
+  const mailLink = r => `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(RENT_INBOX)}#all/${encodeURIComponent(r.msgId || '')}`;
+  const rentPaid = r => r.status === 'paid';
+  function drawRent() {
+    const now = new Date(), thisM = ym(now);
+    const list = rents.filter(r => !r.hidden && (rentAll || r.rental));
+    const months = [...new Set([thisM, ...list.map(r => r.month).filter(m => /^\d{4}-\d{2}$/.test(m))])].sort().reverse();
+    if (!rentMonth || !months.includes(rentMonth)) rentMonth = thisM;
+    const sum = l => l.reduce((a, r) => a + num(r.amount), 0);
+    const inM = list.filter(r => r.month === rentMonth).sort((a, b) => String(b.receivedAt).localeCompare(String(a.receivedAt)));
+    const owed = list.filter(r => !rentPaid(r));
+    const late = owed.filter(r => r.due && dayDiff(r.due) < 0), soon = owed.filter(r => r.due && dayDiff(r.due) >= 0 && dayDiff(r.due) <= 7);
+    const last = rents.reduce((a, r) => (r.at > a ? r.at : a), '');
+    const row = r => {
+      const due = r.due ? (rentPaid(r) ? 'Due ' + fmtDay(r.due) : dayDiff(r.due) < 0 ? `<span class="chip late">Overdue since ${esc(fmtDay(r.due))}</span>` : dayDiff(r.due) <= 7 ? `<span class="chip soon">Due ${esc(fmtDay(r.due))}</span>` : 'Due ' + esc(fmtDay(r.due))) : 'No due date';
+      const t = r.taskId && tasks.find(x => x.id === r.taskId);
+      return `<li><div class="row" style="justify-content:space-between;flex-wrap:nowrap;gap:10px"><span><b>${esc(r.from || r.emailFrom || 'Unknown sender')}</b>${r.property ? ' · ' + esc(r.property) : ''}</span>
+          <b style="white-space:nowrap">${num(r.amount) ? esc(money(r.amount)) : '<span class="chip">No amount</span>'}</b></div>
+        <div class="rs">${due}${r.period ? ' · ' + esc(r.period) : ''}${r.account ? ' · ' + esc(r.account) : ''}${r.payRef ? ' · Ref ' + esc(r.payRef) : ''}${r.invoiceNo ? ' · Inv ' + esc(r.invoiceNo) : ''}${!r.rental ? ' · <span class="chip">Not rental</span>' : ''}</div>
+        <div class="rs">${esc(r.summary || r.subject || '')} · arrived ${esc(ago(r.receivedAt))}${r.fileName ? ' · ' + esc(r.fileName) : ''}</div>
+        <div class="row noprint" style="gap:6px;margin-top:6px;flex-wrap:wrap">
+          ${rentPaid(r) ? `<span class="chip pay">Paid ${esc(r.paidOn ? fmtDay(r.paidOn) : '')}</span><button class="btn sm" type="button" data-rent="unpaid" data-id="${esc(r.id)}">Undo</button>`
+            : `<button class="btn sm primary" type="button" data-rent="paid" data-id="${esc(r.id)}">Mark paid</button>`}
+          ${t ? `<button class="btn sm" type="button" data-open="${esc(t.id)}">Open task</button>` : `<button class="btn sm" type="button" data-rent="task" data-id="${esc(r.id)}">Add to tasks</button>`}
+          ${r.msgId ? `<a class="btn sm" style="text-decoration:none;color:inherit" href="${mailLink(r)}" target="_blank" rel="noopener">Open email</a>` : ''}
+          <button class="btn sm" type="button" data-rent="hide" data-id="${esc(r.id)}">Not an invoice</button>
+        </div></li>`;
+    };
+    $('#v-rent').innerHTML = `
+      <p class="lede" style="margin:0 0 14px">Invoices that arrive in ${esc(RENT_INBOX)} are read by Claude and listed here by themselves, every 15 minutes.${last ? ' Last one added ' + esc(ago(last)) + '.' : ''}${rentMsg ? ' <b>' + esc(rentMsg) + '</b>' : ''}</p>
+      ${rentErr ? `<p class="empty">Could not load the rental invoices (${esc(rentErr)}). The database rules may not be published yet.</p>` : ''}
+      <div class="cards">
+        <div class="stat"><p class="k">In ${esc(monthName(rentMonth))}</p><p class="v">${esc(money0(sum(inM)))}</p><p class="s">${pl(inM.length, 'invoice')}, ${inM.filter(rentPaid).length} paid</p></div>
+        <div class="stat"><p class="k">Still to pay</p><p class="v">${esc(money0(sum(owed)))}</p><p class="s">${pl(owed.length, 'invoice')}${late.length ? `, <b style="color:var(--err)">${late.length} overdue</b>` : ''}</p></div>
+        <div class="stat"><p class="k">Due in the next 7 days</p><p class="v">${esc(money0(sum(soon)))}</p><p class="s">${pl(soon.length, 'invoice')}</p></div>
+      </div>
+      <div class="box">
+        <div class="boxh"><h3>${rentAll ? 'Invoices' : 'Rental invoices'} for ${esc(monthName(rentMonth))}</h3>
+          <div class="picker noprint">
+            <select class="in" id="rtm" aria-label="Month">${months.map(m => `<option value="${m}" ${m === rentMonth ? 'selected' : ''}>${esc(monthName(m))}</option>`).join('')}</select>
+            <label class="lab" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="rtall" ${rentAll ? 'checked' : ''}> Show other invoices too</label>
+            <button class="btn" type="button" id="rtcsv">Download CSV</button>
+          </div></div>
+        ${inM.length ? `<ul class="rlist">${inM.map(row).join('')}</ul>` : `<p class="empty">${rents.length ? 'No invoices for this month yet.' : 'Nothing has come in yet. Once the inbox reader is set up, invoices appear here by themselves.'}</p>`}
+      </div>
+      ${owed.filter(r => r.month !== rentMonth).length ? `<div class="box"><h3>Still to pay from other months</h3><ul class="rlist">${owed.filter(r => r.month !== rentMonth).sort((a, b) => String(a.due || '9999').localeCompare(String(b.due || '9999'))).map(row).join('')}</ul></div>` : ''}`;
+    $('#rtm').onchange = e => { rentMonth = e.target.value; drawRent(); };
+    $('#rtall').onchange = e => { rentAll = e.target.checked; drawRent(); };
+    $('#rtcsv').onclick = () => download(`Rental invoices ${rentMonth}.csv`, [['Arrived', 'From', 'Property or unit', 'Tenant or account', 'Period', 'Invoice date', 'Due', 'Invoice number', 'Reference', 'Amount (R)', 'Paid on', 'Rental'],
+      ...inM.slice().reverse().map(r => [String(r.receivedAt || '').slice(0, 10), r.from, r.property, r.account, r.period, r.invoiceDate, r.due, r.invoiceNo, r.payRef, num(r.amount).toFixed(2), r.paidOn, r.rental ? 'yes' : 'no'])]);
+    listen($('#v-rent'), e => { const b = e.target.closest('[data-rent]'); if (b) rentAction(b.dataset.rent, b.dataset.id, b); });
+  }
+  async function rentAction(what, id, b) {
+    const r = rents.find(x => x.id === id); if (!r) return;
+    const ref = db.collection('rentinv').doc(id), at = new Date().toISOString();
+    b.disabled = true;
+    try {
+      if (what === 'paid') await ref.update({ status: 'paid', paidOn: isoDay(new Date()), by: me.email, at });
+      if (what === 'unpaid') await ref.update({ status: 'new', paidOn: '', by: me.email, at });
+      if (what === 'hide') await ref.update({ hidden: true, by: me.email, at });
+      if (what === 'task') {
+        const title = `Pay ${r.from || 'rental invoice'}${r.property ? ' for ' + r.property : ''}${r.period ? ' (' + r.period + ')' : ''}`.slice(0, 140);
+        const t = await col.add({
+          title, notes: [r.summary, r.account ? 'Account: ' + r.account : '', r.invoiceNo ? 'Invoice ' + r.invoiceNo : '', r.msgId ? 'Email: ' + mailLink(r) : ''].filter(Boolean).join('\n'),
+          cat: CATS.includes('Payment') ? 'Payment' : CATS[0], due: /^\d{4}-\d{2}-\d{2}$/.test(r.due || '') ? r.due : '', urgent: false, status: 'todo',
+          createdAt: at, createdBy: me.email, createdName: me.name, amount: num(r.amount), payee: r.from || '', place: r.property || '', paidOn: '', payRef: r.payRef || '', files: 0,
+          updates: [entry('', { kind: 'created' })], ...stamp()
+        });
+        markSeen({ id: t.id, updatedAt: at });
+        await ref.update({ taskId: t.id, by: me.email, at });
+        rentMsg = 'Added to Tasks.';
+      }
+    } catch (x) { rentMsg = 'Not saved: ' + (x.code || x.message); drawRent(); }
+    b.disabled = false;
   }
 
   // ---------- monthly recap ----------
