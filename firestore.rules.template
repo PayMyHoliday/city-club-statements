@@ -100,6 +100,12 @@ service cloud.firestore {
         allow delete: if paBoss() || (paTeam() && resource.data.by == email());
       }
     }
+    // Josh's Desk task alerts: anyone on the desk may queue an email to Faaria in the mailer's outbox
+    // (no PDF, only to her address). The mailer script sends it like the statement emails.
+    match /outbox/{id} {
+      allow create: if paTeam() && request.resource.data.kind == 'pa' && request.resource.data.status == 'queued'
+        && request.resource.data.to == ['faaria@boasouthafrica.com'] && request.resource.data.pdf == '';
+    }
     // the written summary for each month (parecap/{YYYY-MM})
     match /parecap/{month} {
       allow read: if paTeam();

@@ -425,6 +425,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
       try {
         ref = await col.add(doc);
         markSeen({ id: ref.id, updatedAt: now });
+        if (!files.length) notifyPA(ref.id, doc).then(m => { if (m) { payMsg = m; ['#p-msg', '#b-msg'].forEach(k => { const el = $(k); if (el) el.textContent = m; }); } });
         title.value = ''; $('#a-notes').value = ''; $('#a-due').value = ''; $('#a-urg').checked = false;
         $('#a-amt').value = ''; $('#a-payee').value = ''; $('#a-place').value = ''; $('#a-files').value = ''; $('#a-picked').textContent = '';
         $('#a-notes').classList.add('hidden'); $('#a-extra').classList.add('hidden');
@@ -435,7 +436,10 @@ table.t tbody tr:hover td { background: var(--panel2); }
         let first = '';
         for (const f of files) { try { const id = await upload(ref.id, f); first = first || id; } catch (x) { alert('Could not attach ' + f.name + ': ' + (x.code || x.message)); } }
         btn.textContent = 'Add task';
-        if (AI && first) autoRead(ref.id, first);
+        Promise.resolve(AI && first ? autoRead(ref.id, first) : null).catch(() => {}).then(() => {
+          const t = tasks.find(x => x.id === ref.id) || doc;
+          return notifyPA(ref.id, t.title === NEW_TITLE ? { ...t, title: 'New invoice' } : t);
+        }).then(m => { if (m) { payMsg = m; ['#p-msg', '#b-msg'].forEach(k => { const el = $(k); if (el) el.textContent = m; }); } });
       }
       btn.disabled = false;
     };
@@ -873,6 +877,33 @@ table.t tbody tr:hover td { background: var(--panel2); }
   // Payments page: upload an invoice straight from here (same as attaching one on the Board).
   document.addEventListener('change', e => { if (e.target && (e.target.id === 'p-files' || e.target.id === 'b-files')) quickInvoice([...e.target.files], e.target); });
   let payMsg = '';
+  // ---------- tell the PA about a new task (email via the mailer outbox, WhatsApp via pa-notify) ----------
+  const NOTIFY = window.PA_NOTIFY || {};
+  async function notifyPA(taskId, t) {
+    const to = low(NOTIFY.email || '');
+    if (!to || to === me.email || PREVIEW) return '';
+    const who = me.name || 'Josh';
+    const lines = [
+      `Hi ${NOTIFY.name || ''},`.replace(' ,', ','), '',
+      `${who} added a new task on Josh's Desk:`, '',
+      t.title,
+      t.cat ? 'Type: ' + t.cat : '',
+      t.due ? 'Due: ' + fmtDay(t.due) + ' ' + t.due.slice(0, 4) : '',
+      t.urgent ? 'URGENT' : '',
+      num(t.amount) ? 'Amount to pay: ' + money(t.amount) + (t.payee ? ' to ' + t.payee : '') : '',
+      t.notes ? '\n' + t.notes : '',
+      '', 'Open it here: https://cityclubops.co.za/pa/'
+    ].filter((l, i, a) => l !== '' || (a[i - 1] !== '' && i > 0));
+    const now = new Date().toISOString();
+    const jobs = [db.collection('outbox').add({
+      kind: 'pa', taskId, to: [to], fromName: "Josh's Desk", subject: `${t.urgent ? 'URGENT: ' : ''}New task from ${who}: ${t.title}`.slice(0, 180),
+      body: lines.join('\n'), filename: '', pdf: '', sendAt: now, status: 'queued', at: now, by: me.email
+    }).then(() => 'email', () => '')];
+    jobs.push(auth.currentUser.getIdToken().then(tok => fetch('/.netlify/functions/pa-notify', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: JSON.stringify({ taskId }) }))
+      .then(r => r.ok ? r.json() : {}).then(j => j.whatsapp === 'sent' ? 'WhatsApp' : '', () => ''));
+    const got = (await Promise.all(jobs)).filter(Boolean);
+    return got.length ? `${NOTIFY.name || 'Your PA'} gets ${got.join(' and ')}${got.includes('email') ? ' (within 5 minutes)' : ''}.` : '';
+  }
   async function quickInvoice(files, input) {
     if (!files.length) return;
     const msg = () => ({ set textContent(v) { payMsg = v; ['#p-msg', '#b-msg'].forEach(k => { const el = $(k); if (el) el.textContent = v; }); } });
@@ -889,7 +920,11 @@ table.t tbody tr:hover td { background: var(--panel2); }
         markSeen({ id: ref.id, updatedAt: now });
         const id = await upload(ref.id, f);
         n++;
-        if (AI && id) autoRead(ref.id, id);
+        // tell the PA once Claude has filled in the details, so the message says what it is
+        Promise.resolve(AI && id ? autoRead(ref.id, id) : null).catch(() => {}).then(() => {
+          const t = tasks.find(x => x.id === ref.id) || { title: 'New invoice', cat: 'Payment' };
+          return notifyPA(ref.id, t.title === NEW_TITLE ? { ...t, title: 'New invoice' } : t);
+        }).then(m => { if (m) msg().textContent = m; });
       } catch (x) { alert('Could not add ' + f.name + ': ' + (x.code || x.message)); }
     }
     if (input) input.value = '';
