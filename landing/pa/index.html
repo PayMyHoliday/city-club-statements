@@ -83,6 +83,20 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
 .last b { color: var(--ink); font-weight: 600; }
 .dot { position: absolute; top: 12px; right: 11px; width: 9px; height: 9px; border-radius: 50%; background: var(--orchid); box-shadow: 0 0 0 3px var(--orchid-soft); }
 .older { margin: 6px 0 0; width: 100%; }
+/* Josh signs off a done task, or sends it back with what still needs doing */
+.tkw { position: relative; }
+.tkw .task { padding-bottom: 46px; }
+.ackbar { position: absolute; left: 16px; right: 12px; bottom: 10px; display: flex; gap: 6px; }
+.ackbar .btn { padding: 4px 10px; font-size: 12.5px; }
+.ackbar .btn.ok { background: #e3f4ec; border-color: #bfe3d1; color: #146b4a; }
+.chip.ack { background: #e3f4ec; color: #146b4a; }
+.chip.more { background: #fde8e8; color: var(--err); }
+.colh em { font-style: normal; font-size: 11.5px; font-weight: 600; color: #146b4a; background: #e3f4ec; border-radius: 999px; padding: 1px 8px; }
+.signoff { border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin: 4px 0 6px; background: var(--panel2); }
+.signoff p { margin: 0 0 8px; font-size: 13.5px; }
+.signoff textarea { width: 100%; min-height: 70px; margin: 6px 0; }
+.feed li.more { border-left: 3px solid var(--err); padding-left: 8px; }
+.feed li.more .by em { font-style: normal; color: var(--err); font-weight: 700; }
 @media (max-width: 860px) {
   .tabs { display: flex; }
   .board { grid-template-columns: 1fr; }
@@ -335,6 +349,11 @@ table.t tbody tr:hover td { background: var(--panel2); }
   function markSeen(t) { if (!t) return; seen[t.id] = t.updatedAt || new Date().toISOString(); store.set(SEEN(), seen); }
   const lastWords = t => [...(t.updates || [])].reverse().find(u => u.text && !u.kind);
   function entry(text, extra) { return { at: new Date().toISOString(), by: me.email, name: me.name, text: text || '', ...(extra || {}) }; }
+  const first = n => String(n || '').trim().split(/\s+/)[0] || 'Josh';
+  // signed off by Josh: only counts while the task is still the same Done (moved out and back means a new sign-off)
+  const ackOf = t => t.status === 'done' && t.ack && t.ack.at && String(t.ack.at) >= String(t.doneAt || '') ? t.ack : null;
+  const moreOf = t => t.status !== 'done' && t.more && t.more.at ? t.more : null;
+  const toSign = t => t.status === 'done' && !ackOf(t);
   function stamp() { return { updatedAt: new Date().toISOString(), updatedBy: me.email, updatedName: me.name }; }
 
   // ---------- sign in check (same sign-in as the landing page) ----------
@@ -492,8 +511,14 @@ table.t tbody tr:hover td { background: var(--panel2); }
       ${isNew(t) ? '<span class="dot" title="New update"></span>' : ''}
       <p class="t">${esc(t.title)}</p>
       <div class="meta">${t.urgent && t.status !== 'done' ? '<span class="chip urg">Urgent</span>' : ''}<span class="chip cat">${esc(t.cat || 'Other')}</span>${dueChip(t)}${payChip(t)}${t.files ? `<span class="chip">${t.files} file${t.files === 1 ? '' : 's'}</span>` : ''}</div>
+      ${ackOf(t) || moreOf(t) ? `<div class="meta" style="margin-top:6px">${ackOf(t) ? `<span class="chip ack">👍 ${esc(first(t.ack.name))} signed off</span>` : ''}${moreOf(t) ? `<span class="chip more">${esc(first(t.more.name))}: needs more</span>` : ''}</div>` : ''}
       ${lw ? `<p class="last"><b>${esc(lw.name)}:</b> ${esc(lw.text)} · ${esc(ago(lw.at))}</p>` : ''}
     </button>`;
+  }
+  // on the board, Josh gets a thumbs up and a "Needs more" under each done task he has not signed off yet
+  function boardCard(t) {
+    if (!me.owner || PREVIEW || !toSign(t)) return card(t);
+    return `<div class="tkw">${card(t)}<div class="ackbar"><button class="btn ok" type="button" data-ack="${esc(t.id)}" title="Sign it off: the team sees you are happy with it">👍 Looks good</button><button class="btn" type="button" data-more="${esc(t.id)}" title="Send it back with what still needs doing">Needs more…</button></div></div>`;
   }
   function draw() {
     const opts = k => [...new Set(tasks.map(t => String(t[k] || '').trim()).filter(Boolean))].sort().map(v => `<option value="${esc(v)}">`).join('');
@@ -510,8 +535,8 @@ table.t tbody tr:hover td { background: var(--panel2); }
       let list = sortTasks(by[s.id], s.id), hidden = 0;
       if (s.id === 'done' && !showOld) { const keep = list.filter(t => String(t.doneAt || t.updatedAt) >= cutoff); hidden = list.length - keep.length; list = keep; }
       return `<section class="col ${tab === s.id ? 'show' : ''}" data-st="${s.id}" style="--c:${s.c}" aria-label="${s.name}">
-        <div class="colh"><i></i>${s.name}<span>${by[s.id].length}</span></div>
-        <div class="list">${list.map(card).join('') || `<p class="empty">${s.id === 'todo' ? 'Nothing waiting. ' : ''}No tasks here.</p>`}</div>
+        <div class="colh"><i></i>${s.name}${s.id === 'done' && me.owner && !PREVIEW && by.done.some(toSign) ? `<em>${by.done.filter(toSign).length} to sign off</em>` : ''}<span>${by[s.id].length}</span></div>
+        <div class="list">${list.map(boardCard).join('') || `<p class="empty">${s.id === 'todo' ? 'Nothing waiting. ' : ''}No tasks here.</p>`}</div>
         ${hidden ? `<button class="btn older" type="button" data-old="1">Show ${hidden} older</button>` : ''}
         ${s.id === 'done' && showOld ? '<button class="btn older" type="button" data-old="0">Hide older</button>' : ''}
       </section>`;
@@ -519,6 +544,8 @@ table.t tbody tr:hover td { background: var(--panel2); }
     const board = $('#board');
     board.onclick = e => {
       const o = e.target.closest('[data-old]'); if (o) { showOld = o.dataset.old === '1'; draw(); return; }
+      const k = e.target.closest('[data-ack]'); if (k) { const t = tasks.find(x => x.id === k.dataset.ack); if (t) { k.disabled = true; signOff(t, true); } return; }
+      const m = e.target.closest('[data-more]'); if (m) { moreFor = m.dataset.more; openDrawer(m.dataset.more); return; }
       const c = e.target.closest('.task'); if (c) openDrawer(c.dataset.id);
     };
     // drag a card to another column (computer)
@@ -538,6 +565,25 @@ table.t tbody tr:hover td { background: var(--panel2); }
     if (st === 'done') { ch.doneAt = new Date().toISOString(); if (toPay(t)) ch.paidOn = isoDay(new Date()); }
     try { await col.doc(t.id).update(ch); markSeen({ id: t.id, updatedAt: ch.updatedAt }); }
     catch (x) { alert('Not saved: ' + (x.code || x.message)); }
+  }
+
+  // ---------- Josh signs off a done task, or sends it back ----------
+  let moreFor = '';
+  async function signOff(t, on) {
+    const ch = { ack: on ? { at: new Date().toISOString(), by: me.email, name: me.name } : null,
+      updates: firebase.firestore.FieldValue.arrayUnion(entry('', { kind: on ? 'ack' : 'unack' })), ...stamp() };
+    try { await col.doc(t.id).update(ch); markSeen({ id: t.id, updatedAt: ch.updatedAt }); }
+    catch (x) { alert('Not saved: ' + (x.code || x.message)); draw(); }
+  }
+  async function sendBack(t, text, st) {
+    const now = new Date();
+    const ch = { status: st, ack: null, more: { at: now.toISOString(), by: me.email, name: me.name, text },
+      updates: firebase.firestore.FieldValue.arrayUnion(entry(text, { more: true }), entry('', { kind: 'status', status: st, at: new Date(now.getTime() + 1).toISOString() })), ...stamp() };
+    await col.doc(t.id).update(ch);
+    markSeen({ id: t.id, updatedAt: ch.updatedAt });
+    return tellPA(t.id, `${me.name || 'Josh'} sent a task back: it needs a bit more`, [
+      `${me.name || 'Josh'} looked at a task you marked Done and it needs a bit more:`, '', t.title, '', text, '',
+      `It is back under ${stName(st)}. Open it here: https://cityclubops.co.za/pa/`]);
   }
 
   // ---------- task drawer ----------
@@ -564,6 +610,9 @@ table.t tbody tr:hover td { background: var(--panel2); }
     if (u.kind === 'status') return `<li class="sys">${esc(u.name)} moved it to <b>${esc(stName(u.status))}</b> · ${esc(ago(u.at))}</li>`;
     if (u.kind === 'file') return `<li class="sys">${esc(u.name)} attached <b>${esc(u.text)}</b> · ${esc(ago(u.at))}</li>`;
     if (u.kind === 'pay') return `<li class="sys">${esc(u.name)}: ${esc(u.text)} · ${esc(ago(u.at))}</li>`;
+    if (u.kind === 'ack') return `<li class="sys">👍 ${esc(u.name)} signed it off · ${esc(ago(u.at))}</li>`;
+    if (u.kind === 'unack') return `<li class="sys">${esc(u.name)} removed the sign-off · ${esc(ago(u.at))}</li>`;
+    if (u.more) return `<li class="more"><div class="by"><b>${esc(u.name)}</b> · <em>Needs more</em> · ${esc(ago(u.at))}</div><div class="tx">${linkify(u.text)}</div></li>`;
     if (u.kind === 'edit') return `<li class="sys">${esc(u.name)} edited the task · ${esc(ago(u.at))}</li>`;
     return `<li><div class="by"><b>${esc(u.name)}</b> · ${esc(ago(u.at))}</div><div class="tx">${linkify(u.text)}</div></li>`;
   }
@@ -628,6 +677,14 @@ table.t tbody tr:hover td { background: var(--panel2); }
           <div style="grid-column:1/-1"><label class="lab" for="p-ref">Payment reference</label><input class="in" id="p-ref" maxlength="80" value="${esc(t.payRef || '')}"></div>
         </div>
         <div class="row" style="margin-top:8px"><button class="btn" type="button" id="p-save">Save payment</button>${toPay(t) ? '<button class="btn" type="button" id="p-today">Paid today</button>' : ''}<span class="err" id="p-err" role="alert"></span></div>
+        ${t.status === 'done' && (ackOf(t) || (me.owner && !PREVIEW)) ? `<span class="lab">Sign off</span>
+        <div class="signoff" id="d-sign">${ackOf(t)
+          ? `<p>👍 <b>${esc(t.ack.name || 'Josh')}</b> signed this off ${esc(ago(t.ack.at))}.</p>${me.owner && !PREVIEW ? '<div class="row"><button class="btn" type="button" id="s-undo">Remove sign-off</button><button class="btn" type="button" id="s-more">Needs more…</button></div>' : ''}`
+          : `<p>Happy with how this was done? Your thumbs up shows the team it is signed off. If something still needs adding, send it back with a note.</p><div class="row"><button class="btn ok" type="button" id="s-ok">👍 Looks good</button><button class="btn" type="button" id="s-more">Needs more…</button></div>`}
+          ${me.owner && !PREVIEW ? `<form id="s-form" class="hidden"><label class="lab" for="s-text">What still needs doing?</label><textarea class="in" id="s-text" maxlength="2000" placeholder="e.g. Please also attach the receipt from the bank"></textarea>
+            <div class="row"><label class="lab" for="s-st" style="margin:0">Move it back to</label><select class="in" id="s-st" style="width:auto"><option value="todo">To do</option><option value="doing">In progress</option></select>
+            <button class="btn primary" type="submit" id="s-send">Send back</button><button class="btn" type="button" id="s-cancel">Cancel</button></div>
+            <p class="err" id="s-err" role="alert"></p></form>` : ''}</div>` : ''}
         <span class="lab">Status</span>
         <div class="seg" id="d-st">${STATUSES.map(s => `<button type="button" data-st="${s.id}" style="--c:${s.c}" aria-pressed="${t.status === s.id}">${s.name}</button>`).join('')}</div>
         <span class="lab">Updates</span>
@@ -669,6 +726,23 @@ table.t tbody tr:hover td { background: var(--panel2); }
     $('#d-x').onclick = closeDrawer;
     if ($('#d-edit')) $('#d-edit').onclick = () => { editing = true; drawDrawer(t); };
     $('#d-st').onclick = e => { const b = e.target.closest('[data-st]'); if (b && b.dataset.st !== t.status) setStatus(t, b.dataset.st); };
+    if ($('#s-form')) {
+      const showMore = () => { $('#s-form').classList.remove('hidden'); $('#d-sign').scrollIntoView({ block: 'center' }); setTimeout(() => $('#s-text') && $('#s-text').focus({ preventScroll: true }), 50); };
+      if ($('#s-ok')) $('#s-ok').onclick = () => { $('#s-ok').disabled = true; signOff(t, true); };
+      if ($('#s-undo')) $('#s-undo').onclick = () => { $('#s-undo').disabled = true; signOff(t, false); };
+      if ($('#s-more')) $('#s-more').onclick = showMore;
+      $('#s-cancel').onclick = () => { $('#s-form').classList.add('hidden'); $('#s-text').value = ''; };
+      $('#s-form').onsubmit = async e => {
+        e.preventDefault();
+        const text = $('#s-text').value.trim();
+        if (!text) { $('#s-err').textContent = 'Write what still needs doing first.'; $('#s-text').focus(); return; }
+        $('#s-send').disabled = true; $('#s-err').textContent = 'Sending back…';
+        const st = $('#s-st').value;
+        try { const m = await sendBack(t, text, st); closeDrawer(); payMsg = `Sent "${t.title.slice(0, 60)}" back to ${stName(st)}.` + (m ? ' ' + m : ''); ['#p-msg', '#b-msg'].forEach(k => { const el = $(k); if (el) el.textContent = payMsg; }); }
+        catch (x) { if ($('#s-err')) { $('#s-err').textContent = 'Not saved: ' + (x.code || x.message); $('#s-send').disabled = false; } }
+      };
+      if (moreFor === t.id && $('#s-more')) { moreFor = ''; showMore(); }
+    }
     async function post(done) {
       const text = $('#d-say').value.trim();
       if (!text && !done) { $('#d-say').focus(); return; }
@@ -911,8 +985,23 @@ table.t tbody tr:hover td { background: var(--panel2); }
   let payMsg = '';
   // ---------- tell the PA about a new task (email via the mailer outbox, WhatsApp via pa-notify) ----------
   const NOTIFY = window.PA_NOTIFY || {};
+  // one email to the PA through the mailer outbox (only to her address, see the outbox rule)
+  function mailPA(taskId, subject, body) {
+    const to = low(NOTIFY.email || '');
+    if (!to || to === me.email || PREVIEW) return Promise.resolve('');
+    const now = new Date().toISOString();
+    return db.collection('outbox').add({
+      kind: 'pa', taskId, to: [to], sendAs: low(NOTIFY.from || ''), fromName: NOTIFY.fromName || "Josh's Desk", subject: String(subject).slice(0, 180),
+      body, filename: '', pdf: '', sendAt: now, status: 'queued', at: now, by: me.email
+    }).then(() => 'email', () => '');
+  }
+  async function tellPA(taskId, subject, lines) {
+    const hi = `Hi ${NOTIFY.name || ''},`.replace(' ,', ',');
+    const got = await mailPA(taskId, subject, [hi, '', ...lines].join('\n'));
+    return got ? `${NOTIFY.name || 'Your PA'} gets an email (within 5 minutes).` : '';
+  }
   async function notifyPA(taskId, t) {
-    const to = low(NOTIFY.email || ''), pa = low(NOTIFY.pa || NOTIFY.email || '');
+    const pa = low(NOTIFY.pa || NOTIFY.email || '');
     if (!pa || pa === me.email || PREVIEW) return '';
     const who = me.name || 'Josh';
     const lines = [
@@ -926,11 +1015,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
       t.notes ? '\n' + t.notes : '',
       '', 'Open it here: https://cityclubops.co.za/pa/'
     ].filter((l, i, a) => l !== '' || (a[i - 1] !== '' && i > 0));
-    const now = new Date().toISOString();
-    const jobs = [!to ? Promise.resolve('') : db.collection('outbox').add({
-      kind: 'pa', taskId, to: [to], sendAs: low(NOTIFY.from || ''), fromName: NOTIFY.fromName || "Josh's Desk", subject: `${t.urgent ? 'URGENT: ' : ''}New task from ${who}: ${t.title}`.slice(0, 180),
-      body: lines.join('\n'), filename: '', pdf: '', sendAt: now, status: 'queued', at: now, by: me.email
-    }).then(() => 'email', () => '')];
+    const jobs = [mailPA(taskId, `${t.urgent ? 'URGENT: ' : ''}New task from ${who}: ${t.title}`, lines.join('\n'))];
     jobs.push(auth.currentUser.getIdToken().then(tok => fetch('/.netlify/functions/pa-notify', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: JSON.stringify({ taskId }) }))
       .then(r => r.ok ? r.json() : {}).then(j => j.whatsapp === 'sent' ? 'WhatsApp' : '', () => ''));
     const got = (await Promise.all(jobs)).filter(Boolean);
