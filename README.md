@@ -46,3 +46,7 @@ Invoice photos and PDFs are stored in Firestore itself, not Firebase Storage: `p
 
 ### Josh's Desk alerts to Faaria
 When anyone other than Faaria adds a task (or uploads an invoice), the page queues an email to `PA_NOTIFY.email` in the mailer's `outbox` (kind `pa`, no PDF, `sendAs` josh@boasouthafrica.com; a second copy of `scripts/Mailer.gs` installed in that Google account sends it from there within 5 minutes) and calls `landing/netlify/functions/pa-notify.mjs`, which sends a WhatsApp template message through the WhatsApp Business Cloud API once `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and `PA_WHATSAPP_TO` are set in Netlify (template `new_task`, three body blanks: who, task, due/urgent/amount).
+
+## Bank payouts (Netbank bulk payment CSV)
+The **Bank payouts** tab (office only) lists the month's Management and Fixed management payouts, one row per statement (one per co-owner on split statements), under the account they are paid from. Tick or untick rows, move an owner to the other account, and download one Netbank bulk payment CSV per account (same header and columns as Netbank's own file). After downloading, the rows can be marked paid on Final.
+Owners' bank details are stored only in Firestore `config/payees` (office-only by the catch-all rule), never in this repository. **Import bank details from a Netbank CSV** fills them in from a previous payment file by matching each line to its units.

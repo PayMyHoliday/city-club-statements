@@ -482,3 +482,20 @@ tr.flash td { background: var(--sel); transition: background 1.5s; }
 /* Sign in with Google (owner only) on the PIN screen */
 .fb-google{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:14px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;font-weight:600}
 .fb-google:hover{background:#f8f9fa}
+/* Bank payouts tab */
+.po-sec { margin-bottom: 16px; }
+.po-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.po-head h2 { font-size: 17px; margin: 0 0 2px; }
+.po-head .po-tot { margin-left: auto; text-align: right; }
+.po-head .po-tot .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; display: block; }
+.po-head .po-tot .v { font-weight: 700; font-size: 17px; }
+.po-t td { vertical-align: top; }
+.po-t tr.po-on td { background: var(--hover); }
+.po-t .bgrp td { background: var(--soft); }
+.po-t select.ed { max-width: 170px; padding: 4px 6px; }
+.po-desc { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-dlnote { margin: 10px 14px; }
+.dialog.wide-d { max-width: 900px; }
+.dialog.wide-d select.ed { max-width: 280px; }
+.po-hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+.po-t td.num { white-space: nowrap; }
