@@ -1391,7 +1391,7 @@ async function poSaveEdit() {
   const r = poRows().find(x => x.key === e.key);
   const rec = { name: f.name.trim(), acct, branch, sub, my: f.my.trim(), ben: f.ben.trim(), from: f.from, other: !!f.other, at: new Date().toISOString(), by: whoAmI() };
   if (e.pid && c.payees[e.pid]) Object.assign(c.payees[e.pid], rec);
-  else if (r) c.payees['p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)] = Object.assign({ accs: r.s.acc.split('+'), share: r.p ? r.p.name : '' }, rec);
+  else if (e.accs || r) c.payees['p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)] = Object.assign(e.accs ? { accs: e.accs, share: e.share || '' } : { accs: r.s.acc.split('+'), share: r.p ? r.p.name : '' }, rec);
   state.po.edit = null; render();
   await poSave('Bank details saved');
 }
@@ -2793,6 +2793,48 @@ function accOwnersView() {
     ${gone.map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(H.monthLabel(c.offboard.from))}</td><td>${esc(c.offboard.reason)}</td><td class="saved">${esc(c.offboard.by)} · ${esc(new Date(c.offboard.at).toLocaleDateString('en-ZA'))}</td></tr>`).join('')}
   </tbody></table></div></details>` : ''}`;
 }
+/* accounts: Bank details tab (switch 'bank'). Same store as the office's Bank payouts tab (config/payees);
+   one row per owner per building for units paid out (Management / Fixed management), one per co-owner. */
+function accBankRows() {
+  const out = [];
+  for (const c of acc.contacts || []) {
+    if (c.request || c.offboard) continue;
+    const by = new Map();
+    for (const u of c.terms || []) { const deal = ((c.termEdits || {})[u.acc] || {}).deal || u.deal; if (!PAID_DEALS.includes(deal)) continue; const b = bldOf(u); (by.get(b) || by.set(b, []).get(b)).push(u); }
+    for (const [b, us] of by) for (const share of (c.coOwners || []).length ? c.coOwners : ['']) {
+      const accs = us.map(u => u.acc), s = { acc: accs.join('+'), building: b }, found = poPayees(s, share ? { name: share } : null);
+      out.push({ key: c.id + '|' + b + '|' + share, c, b, us, accs, share, pid: found[0] && found[0].id, x: found[0] && found[0].x, more: found.length - 1 });
+    }
+  }
+  const order = [...new Set([...H.byAcc.values()].map(r => r.property))];
+  return out.sort((a, b) => (order.indexOf(a.b) + 1 || 999) - (order.indexOf(b.b) + 1 || 999) || a.c.name.localeCompare(b.c.name));
+}
+function accBankView() {
+  if (acc.contacts == null || (state.po.cfg && state.po.err)) return `<div class="col"><div class="empty">Bank details are not switched on for this login yet. Ask the office to publish the new database rules.</div></div>`;
+  if (!state.po.cfg) return `<div class="loading">Loading bank details…</div>`;
+  const q = H.norm(acc.bq || ''), all = accBankRows(), missing = all.filter(r => !r.x).length;
+  const rows = all.filter(r => (!q || H.norm(r.c.name + ' ' + r.share + ' ' + r.b + ' ' + r.us.map(u => u.unit).join(' ') + ' ' + (r.x ? r.x.name + ' ' + r.x.acct : '')).includes(q)) && (!acc.bMissing || !r.x));
+  const blds = [...new Set(rows.map(r => r.b))];
+  return `<div class="stage-head"><div><h1>Bank details</h1><p class="lead" style="margin:0">Where each owner's payout goes. The office uses these to make the bank payment files. Owners on Management and Fixed management only.</p></div>
+    <div class="sum"><div><span class="k">Payouts</span><span class="v num">${all.length}</span></div><div><span class="k">No bank details</span><span class="v num">${missing}</span></div></div></div>
+  <div class="mail-row" style="margin:0 0 12px"><input type="search" class="ed" id="acc-bq" placeholder="Find an owner, unit or account" value="${esc(acc.bq || '')}" style="min-width:260px" aria-label="Find an owner, unit or account">
+    <label class="tick"><input type="checkbox" id="acc-bm" ${acc.bMissing ? 'checked' : ''}> Only owners without bank details</label></div>
+  ${rows.length ? `<div class="table-wrap"><table class="t po-t"><thead><tr><th>Owner and units</th><th>Pay to</th><th>Statement descriptions</th><th>Paid from</th><th></th></tr></thead>
+    ${blds.map(b => `<tbody><tr class="bgrp"><td colspan="5"><b>${esc(b)}</b></td></tr>${rows.filter(r => r.b === b).map(r => `<tr><td><b>${esc(r.share || r.c.name)}</b>${r.share ? ` <span class="saved">co-owner with ${esc(r.c.name)}</span>` : ''}<div class="hint">${esc(r.us.map(u => u.unit.replace(b + ' ', '')).join(', '))}</div>${r.x && r.x.other ? '<span class="chip">Paid another way</span>' : ''}${r.more > 0 ? ` <span class="chip warn" title="These units have ${r.more + 1} bank accounts on file">${r.more + 1} bank accounts</span>` : ''}</td>
+      <td>${r.x ? `${esc(r.x.name)}<div class="hint num">${esc(r.x.acct)} · branch ${esc(r.x.branch)}</div>` : '<span class="chip warn">No bank details</span>'}</td>
+      <td>${r.x ? `<div class="po-desc">${esc(r.x.my)}</div><div class="hint po-desc">${esc(r.x.ben)}</div>` : ''}</td>
+      <td>${r.x ? esc(poAcct(r.x.from || poDefaultFrom(b)).name) : ''}</td>
+      <td class="r"><button class="btn link" data-acc-act="bank-edit" data-k="${esc(r.key)}">${r.x ? 'Edit' : 'Add bank details'}</button></td></tr>`).join('')}</tbody>`).join('')}
+  </table></div>` : `<div class="col"><div class="empty">${all.length ? 'No owners match.' : 'No owners yet. They appear once the office opens the site.'}</div></div>`}
+  ${state.po.edit ? poEditDialog() : ''}`;
+}
+function accBankEdit(key) {
+  const r = accBankRows().find(x => x.key === key); if (!r) return;
+  const who = r.share || r.c.name, label = (poBuildingShort(r.b) + ' ' + r.us.map(u => u.unit.replace(r.b + ' ', '')).join('/')).trim(), from = (r.x && r.x.from) || poDefaultFrom(r.b), a = poAcct(from);
+  state.po.edit = { key, pid: r.pid || null, accs: r.accs, share: r.share, title: who + ' · ' + label,
+    f: r.x ? Object.assign({ sub: '', other: false }, r.x, { from }) : { name: who + ' - ' + label, acct: '', branch: '', sub: '', my: label + ' Payout', ben: a.ben || label + ' Payout', from, other: false } };
+  accRender(); const n = $('#po-acct'); if (n && !r.x) n.focus();
+}
 function accMonthSel(attr, sel) {
   const base = acc.id || ownMonth(), opts = [0, 1, 2, 3].map(i => addMonths(base, i));
   return `<select class="ed wide" ${attr}>${opts.map(m => `<option value="${m}" ${m === sel ? 'selected' : ''}>${esc(H.monthLabel(m))}</option>`).join('')}</select>`;
@@ -2894,13 +2936,16 @@ const PERMS = [
   ['owners', 'Owners list', 'See owners, their units and statement emails, and edit the emails (Owners tab)'],
   ['onboard', 'Add and offboard owners', 'Send the office a new owner to set up, or an owner to offboard'],
   ['invoice', 'Invoice details', 'Edit the company, registration and VAT numbers printed on statements'],
+  ['bank', 'Bank details', 'See, add and edit owners\' bank details for payouts (Bank details tab)'],
 ];
-const PERM_NEEDS = { email: 'final', onboard: 'owners', invoice: 'owners' };
+const PERM_NEEDS = { email: 'final', onboard: 'owners', invoice: 'owners', bank: 'owners' };
+// bank account numbers are sensitive: off until the office ticks it (every other switch starts on)
+const PERM_OFF = ['bank'];
 const PERM_LABEL = Object.fromEntries(PERMS.map(p => [p[0], p[1]]));
 // in the database rules by name: always full access, never switched off from here
 const OFFICE_FIXED = ['josh@thehappyhomeza.com', 'john@thehappyhomeza.com'];
 const TEAM_DEFAULT = { 'layla@thehappyhomeza.com': { email: 'layla@thehappyhomeza.com', name: 'Layla', role: 'accounts', active: true } };
-const allPerms = () => Object.fromEntries(PERMS.map(p => [p[0], true]));
+const allPerms = () => Object.fromEntries(PERMS.map(p => [p[0], !PERM_OFF.includes(p[0])]));
 const permsOf = m => Object.assign(allPerms(), (m && m.perms) || {});
 const permOk = (m, p) => { if (!m) return true; if (m.active === false) return false; if (m.role === 'office') return true; const x = permsOf(m); return x[p] !== false && (!PERM_NEEDS[p] || x[PERM_NEEDS[p]] !== false); };
 const lc = e => String(e || '').trim().toLowerCase();
@@ -3199,7 +3244,7 @@ async function myMember() {
   if (!FB.db || !FB.db.fs || !FB.user) return null;
   try { const d = await FB.db.fs.collection('team').doc(lc(FB.user.email)).get(); return d.exists ? Object.assign({ email: d.id }, d.data()) : null; } catch (e) { return null; }
 }
-const accTabs = () => [['exp', 'Expenses'], ['final', 'Final'], ['owners', 'Owners']].filter(([k]) => k === 'exp' ? accCan('expenses') || accCan('deal') || accCan('changeovers') : k === 'final' ? accCan('final') : accCan('owners'));
+const accTabs = () => [['exp', 'Expenses'], ['final', 'Final'], ['owners', 'Owners'], ['bank', 'Bank details']].filter(([k]) => k === 'exp' ? accCan('expenses') || accCan('deal') || accCan('changeovers') : k === 'final' ? accCan('final') : k === 'bank' ? accCan('bank') : accCan('owners'));
 function accPickView() { const tabs = accTabs(); if (!tabs.some(t => t[0] === acc.view)) acc.view = tabs.length ? tabs[0][0] : 'none'; }
 // switches changed (preview bar, or the office changed them while this login was open)
 async function accApplyPerms() {
@@ -3275,7 +3320,7 @@ function accRenderNow() {
   </div>
   <nav class="tabs" role="tablist">${accTabs().map(([k, l]) => [k, l, k === 'final' ? (acc.finals ? acc.finals.length : null) : null]).map(([k, l, n]) => `<button class="tab" role="tab" data-acc-tab="${k}" aria-selected="${acc.view === k}">${l}${n != null && acc.id ? `<span class="count">${n}</span>` : ''}</button>`).join('')}</nav></header>${previewBar()}
   <main><div class="wrap">
-    ${acc.view === 'none' ? `<div class="col"><div class="empty">Nothing is switched on for this login yet. Ask the office to give you access on their Team screen.</div></div>` : acc.view === 'owners' ? accOwnersView() : acc.view === 'final' ? accFinalView() : `
+    ${acc.view === 'none' ? `<div class="col"><div class="empty">Nothing is switched on for this login yet. Ask the office to give you access on their Team screen.</div></div>` : acc.view === 'owners' ? accOwnersView() : acc.view === 'bank' ? accBankView() : acc.view === 'final' ? accFinalView() : `
     <div class="stage-head"><div><h1>Expenses${acc.id ? ' · ' + esc(H.monthLabel(acc.id)) : ''}</h1><p class="lead" style="margin:0">Pick a building and unit, then type the expenses for the month, or upload the expenses sheet. Changes save as you type.</p></div>
       ${accCan('expenses') ? `<div class="sum"><label class="btn">Upload expenses sheet<input type="file" id="acc-file" accept=".xlsx,.xls,.csv,.pdf" hidden></label>${units.length ? `<button class="btn primary" data-acc-act="exp-done">${esc(H.monthLabel(acc.id))} expenses done</button>` : ''}</div>` : ''}</div>
     ${acc.doneAsk ? `<div class="note" style="margin:0 0 12px"><b>${gapU.length} owner ${gapU.length === 1 ? 'unit still looks' : 'units still look'} incomplete.</b> Tell the office the expenses are done anyway? <button class="btn" data-acc-act="exp-done-no">Not yet</button> <button class="btn primary" data-acc-act="exp-done-yes">Yes, send</button></div>` : ''}
@@ -3324,6 +3369,7 @@ function accEvents() {
     if (t.dataset.au) { acc.u = t.dataset.au; acc.level = 'statement'; accRender(); if (window.innerWidth <= 980) window.scrollTo(0, 0); return; }
     if (t.dataset.aback) { acc.level = t.dataset.aback; return accRender(); }
     const a = t.dataset.accAct;
+    if (a === 'bank-edit') return accBankEdit(t.dataset.k);
     if (a === 'osort') { acc.osort = t.dataset.k; pref('osort', t.dataset.k); return accRender(); }
     if (['onb', 'onb-no', 'onb-yes', 'onb-undo', 'off', 'off-no', 'off-yes', 'off-undo', 'inv', 'inv-no', 'inv-yes'].includes(a)) return accOwnerAct(a, t);
     if (a === 'qa-add') return qaAdd(((acc.meta && acc.meta.units) || []));
@@ -3343,11 +3389,12 @@ function accEvents() {
       if (sh.length && i == null) return accDownload(H.fileName(x, acc.id).replace(/\.pdf$/, ' - all owners.zip'), () => H.zipStatements([x], acc.id));
       return accDownload(H.fileName(x, acc.id, i == null ? null : sh[i]), () => H.statementPdf(x, acc.id, i == null ? null : sh[i]));
     }
-    if (t.dataset.accTab) { acc.view = t.dataset.accTab; accRender(); if (acc.view === 'owners') accLoadContacts().then(() => { if (acc.view === 'owners') accRender(); }); if (acc.view === 'final') Promise.all([accLoadFinals(), accLoadContacts(), loadOutbox()]).then(() => { if (acc.view === 'final') accRender(); }); return; }
+    if (t.dataset.accTab) { acc.view = t.dataset.accTab; accRender(); if (acc.view === 'owners') accLoadContacts().then(() => { if (acc.view === 'owners') accRender(); }); if (acc.view === 'bank') { state.po = { cfg: null }; Promise.all([accLoadContacts(), poLoad(true)]).then(() => { if (acc.view === 'bank') accRender(); }); } if (acc.view === 'final') Promise.all([accLoadFinals(), accLoadContacts(), loadOutbox()]).then(() => { if (acc.view === 'final') accRender(); }); return; }
   });
   document.addEventListener('input', e => {
     if (state.role !== 'accounts') return;
     if (['qa-unit', 'qa-label', 'qa-amt'].includes(e.target.id)) { acc.qa = acc.qa || {}; acc.qa[e.target.id.slice(3)] = e.target.value; if (acc.qa.err) { acc.qa.err = ''; } return; }
+    if (e.target.id === 'acc-bq') { acc.bq = e.target.value; const pos = e.target.selectionStart; accRender(); const q = $('#acc-bq'); q.focus(); q.setSelectionRange(pos, pos); return; }
     if (e.target.id === 'acc-oq') { acc.oq = e.target.value; const pos = e.target.selectionStart; accRender(); const q = $('#acc-oq'); q.focus(); q.setSelectionRange(pos, pos); return; }
     if (e.target.dataset.at && e.target.dataset.atk !== 'deal') { accTermEdit(e.target); return; }
     if (e.target.dataset.inv && acc.inv) { const [b, k] = e.target.dataset.inv.includes('|') ? e.target.dataset.inv.split('|') : [null, e.target.dataset.inv]; if (b) acc.inv.by[b][k] = e.target.value; else acc.inv[k] = e.target.value; return; }
@@ -3374,6 +3421,7 @@ function accEvents() {
     if (e.target.id === 'acc-file' && e.target.files.length) return accReadSheet(e.target.files[0]);
     if (e.target.id === 'up-month' && acc.up) { acc.up.month = e.target.value; return accUpDocs().then(accRender); }
     if (e.target.id === 'qa-unit' && acc.qa) { const u = qaFind(e.target.value, (acc.meta && acc.meta.units) || []); if (u) { acc.b = u.building; acc.u = u.acc; acc.qa.unit = qaUnitText(u); accRender(); const l = $('#qa-label'); if (l) l.focus(); } return; }
+    if (e.target.id === 'acc-bm') { acc.bMissing = e.target.checked; return accRender(); }
     if (e.target.id === 'acc-om') { acc.onlyMissing = e.target.checked; return accRender(); }
     if (e.target.dataset.at && e.target.dataset.atk === 'deal') return accTermEdit(e.target);
     if (e.target.dataset.onb && acc.onb && e.target.tagName === 'SELECT') { acc.onb[e.target.dataset.onb] = e.target.value; if (e.target.dataset.onb === 'building') acc.onb.units = []; return accRender(); }
