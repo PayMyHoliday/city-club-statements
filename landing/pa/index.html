@@ -61,7 +61,7 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
 .tabs button[aria-pressed=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
 
 /* Board */
-.board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .col { background: var(--panel2); border-radius: 18px; padding: 10px; min-height: 160px; border: 2px solid transparent; transition: border-color .12s; }
 .col.over { border-color: var(--orchid); background: var(--orchid-soft); }
 .colh { display: flex; align-items: center; gap: 8px; padding: 4px 6px 10px; font-weight: 700; font-size: 14px; }
@@ -128,7 +128,7 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
 .lab { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin: 14px 0 6px; }
 .notes { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; font-size: 14.5px; }
 .notes a { color: var(--orchid); }
-.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .seg button { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 9px 4px; font-weight: 600; font-size: 13px; cursor: pointer; }
 .seg button[aria-pressed=true] { background: var(--c); border-color: var(--c); color: #fff; }
 .seg button[data-st=waiting][aria-pressed=true] { color: #16151a; }
@@ -305,11 +305,11 @@ table.t tbody tr:hover td { background: var(--panel2); }
   const STATUSES = [
     { id: 'todo', name: 'To do', c: 'var(--todo)' },
     { id: 'doing', name: 'In progress', c: 'var(--doing)' },
-    { id: 'waiting', name: 'Waiting on someone', c: 'var(--waiting)' },
     { id: 'done', name: 'Done', c: 'var(--done)' }
   ];
-  const stName = id => (STATUSES.find(s => s.id === id) || STATUSES[0]).name;
-  const stColor = id => (STATUSES.find(s => s.id === id) || STATUSES[0]).c;
+  const stOf = id => STATUSES.find(s => s.id === (id === 'waiting' ? 'doing' : id)) || STATUSES[0];
+  const stName = id => stOf(id).name;
+  const stColor = id => stOf(id).c;
   const CATS = window.PA_CATEGORIES || ['Lease', 'Traffic fine', 'Property rates', 'Meeting', 'Payment', 'Municipal', 'Insurance', 'Other'];
   // Done column: which period it shows (remembered per browser), and whether it is folded away
   const DONE_RANGES = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 3 months'], ['365', 'Last 12 months'], ['all', 'All time'], ['date', 'Since a date…']];
@@ -582,7 +582,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
     const all = filtered();
     const cutoff = doneCutoff();
     const by = {}; STATUSES.forEach(s => by[s.id] = []);
-    all.forEach(t => (by[t.status] || by.todo).push(t));
+    all.forEach(t => (by[t.status === 'waiting' ? 'doing' : t.status] || by.todo).push(t));  // 'Waiting on someone' was folded into In progress (Joshua, Dec 2026)
     $('#tabs').innerHTML = STATUSES.map(s => `<button type="button" data-tab="${s.id}" aria-pressed="${tab === s.id}">${s.name} · ${by[s.id].length}</button>`).join('');
     $('#tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; draw(); } };
     $('#board').innerHTML = STATUSES.map(s => {
@@ -769,7 +769,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
             <button class="btn primary" type="submit" id="s-send">Send back</button><button class="btn" type="button" id="s-cancel">Cancel</button></div>
             <p class="err" id="s-err" role="alert"></p></form>` : ''}</div>` : ''}
         <span class="lab">Status</span>
-        <div class="seg" id="d-st">${STATUSES.map(s => `<button type="button" data-st="${s.id}" style="--c:${s.c}" aria-pressed="${t.status === s.id}">${s.name}</button>`).join('')}</div>
+        <div class="seg" id="d-st">${STATUSES.map(s => `<button type="button" data-st="${s.id}" style="--c:${s.c}" aria-pressed="${(t.status === 'waiting' ? 'doing' : t.status) === s.id}">${s.name}</button>`).join('')}</div>
         ${me.owner && !PREVIEW && !cxOf(t) ? `<div class="row" style="margin-top:8px"><button class="btn" type="button" id="c-open">Cancel task…</button></div>
         <form class="cxbox hidden" id="c-form"><label class="lab" for="c-why" style="margin-top:0">Why is it cancelled? (optional)</label><textarea class="in" id="c-why" maxlength="1000" rows="2" placeholder="e.g. Sorted it myself"></textarea>
           <p style="margin:8px 0">${esc(cxWho(t).join(', '))} will get an email that it is cancelled.</p>
