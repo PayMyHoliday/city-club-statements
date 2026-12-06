@@ -172,6 +172,18 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
 .quick { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
 .btn.big { padding: 12px 18px; font-size: 15px; }
 .picked { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
+.t.lt td { padding-top: 8px; padding-bottom: 8px; vertical-align: middle; }
+.t.lt tr.lrow { cursor: pointer; }
+.t.lt tr.lrow:hover td, .t.lt tr.lrow.on td { background: var(--panel2); }
+.lname { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
+.lname:focus-visible { outline: 2px solid var(--brand, #1f6feb); border-radius: 4px; }
+.lname .caret { width: 14px; color: var(--muted); font-size: 12px; }
+.lnote { display: block; margin: 0 0 0 18px; max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t.lt tr.lmore > td { background: var(--panel2); padding: 4px 12px 14px 30px; }
+.lgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 14px; }
+.lgrid > label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.lgrid > label input, .lgrid textarea { color: var(--ink, inherit); font-weight: 400; width: 100%; box-sizing: border-box; }
+.lgrid .wide { grid-column: 1 / -1; }
 .chip.pay { background: #e6f6ef; color: #12734f; }
 .chip.topay { background: #fff3dc; color: #95600a; }
 
@@ -1512,6 +1524,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
   // where a lease came from, so a wrong copy or import can be picked out
   const leaseFrom = l => { const w = { boa: 'Copied from BOA reports', import: 'Imported', desk: 'Added here' }[l.from] || 'Added here';
     const t = l.created || l.at; return t ? `${w} · last changed ${new Date(t).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : w; };
+  const dLabel = d => isNaN(new Date(d + 'T00:00:00')) ? d : new Date(d + 'T00:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' });
   const leaseHay = l => [l.loc, l.notes, l.details, l.fileName, ...leaseDocs(l).map(d => d.name), l.commencement, l.expiry, l.avgMonth ? money0(l.avgMonth) : '', l.rentNow ? money0(l.rentNow) : ''].join(' ').toLowerCase();
   function leaseFilter() {
     const box = $('#v-lease'); if (!box) return;
@@ -1618,20 +1631,28 @@ table.t tbody tr:hover td { background: var(--panel2); }
         <form class="row noprint ${leaseAdd ? '' : 'hidden'}" id="l-addf" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
           <input class="in" id="l-new" placeholder="Where is the new lease? e.g. Canal Walk" maxlength="80" aria-label="Location of the new lease" style="flex:1;min-width:200px">
           <button class="btn primary" type="submit">Add</button><button class="btn" type="button" id="l-addx">Cancel</button></form>
-        ${rows.length ? `<div class="tw"><table class="t"><thead><tr><th>Location</th><th>Commencement</th><th>Expiry</th><th>Rent a month</th><th>Avg a month</th><th>Status</th><th>Agreement</th><th></th></tr></thead><tbody>
-          ${rows.map(r => `<tr data-l="${esc(r.id)}" data-hay="${esc(leaseHay(r))}"><td class="l"><b>${esc(r.loc)}</b><span class="fine noprint" style="display:block;margin:0">${esc(leaseFrom(r))}</span> <button class="btn sm noprint" type="button" data-la="info" aria-expanded="${leaseOpen.has(r.id)}">${leaseOpen.has(r.id) ? 'Hide details' : r.details ? 'Details' : 'Add details'}</button><input class="noprint" data-f="notes" value="${esc(r.notes || '')}" placeholder="Notes" maxlength="300" style="${inStyle};display:block;margin-top:4px;width:100%"></td>
-            <td><input type="date" data-f="commencement" value="${esc(r.commencement || '')}" style="${inStyle}"></td>
-            <td><input type="date" data-f="expiry" value="${esc(r.expiry || '')}" style="${inStyle}"></td>
-            <td><input type="number" data-f="rentNow" value="${num(r.rentNow) ? esc(String(r.rentNow)) : ''}" min="0" step="0.01" placeholder="R" aria-label="Rent paid each month for ${esc(r.loc)}" title="What you pay for this lease each month now, excl VAT" style="${inStyle};width:120px"></td>
-            <td><input type="number" data-f="avgMonth" value="${num(r.avgMonth) ? esc(String(r.avgMonth)) : ''}" min="0" step="0.01" placeholder="R" aria-label="Average rent a month for ${esc(r.loc)}" title="Average rent a month over the whole lease, excl VAT" style="${inStyle};width:120px"></td>
+        ${rows.length ? `<div class="tw"><table class="t lt"><thead><tr><th>Location</th><th>Expiry</th><th class="num">Rent a month</th><th>Status</th><th>Agreement</th></tr></thead><tbody>
+          ${rows.map(r => { const open = leaseOpen.has(r.id), more = leaseDocs(r).length; return `<tr data-l="${esc(r.id)}" data-hay="${esc(leaseHay(r))}" class="lrow${open ? ' on' : ''}">
+            <td class="l"><button class="lname" type="button" data-la="info" aria-expanded="${open}"><span class="caret" aria-hidden="true">${open ? '▾' : '▸'}</span> <b>${esc(r.loc)}</b></button>${r.notes ? `<span class="fine lnote">${esc(r.notes)}</span>` : ''}</td>
+            <td>${r.expiry ? esc(dLabel(r.expiry)) : '<span class="fine" style="margin:0">no date</span>'}</td>
+            <td class="num">${num(r.rentNow) ? esc(money0(r.rentNow)) : '<span class="fine" style="margin:0">–</span>'}</td>
             <td><span class="chip ${r.st.cls}">${esc(r.st.label)}</span></td>
-            <td>${r.fileParts ? `<button class="btn sm" type="button" data-la="open" title="${esc(r.fileName || '')}">Open PDF</button> ` : ''}<label class="btn sm attach noprint">${r.fileParts ? 'Replace' : 'Upload PDF'}<input type="file" accept="application/pdf,image/*" data-la="file"></label>
-              ${r.fileParts ? `<label class="btn sm attach noprint">+ PDF<input type="file" accept="application/pdf,image/*" data-la="more"></label>` : ''}
-              ${r.fileParts && leaseDocs(r).length ? `<span class="fine" style="display:block;margin:4px 0 0">${esc(r.fileName || 'Main agreement')}</span>` : ''}
-              ${leaseDocs(r).map(d => `<span style="display:flex;gap:4px;align-items:center;margin-top:4px"><button class="btn sm" type="button" data-la="opend" data-k="${esc(d.key)}" style="text-align:left;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(d.name)}">${esc(d.name)}</button><button class="btn sm danger noprint" type="button" data-la="deld" data-k="${esc(d.key)}" aria-label="Remove ${esc(d.name)}">×</button></span>`).join('')}</td>
-            <td><button class="btn sm danger noprint" type="button" data-la="del" aria-label="Remove ${esc(r.loc)}">×</button></td></tr>
-            <tr data-ld="${esc(r.id)}" ${leaseOpen.has(r.id) ? '' : 'hidden'}><td colspan="8"><label class="lab" for="ld-${esc(r.id)}" style="margin-top:0">Details: landlord, shop, rent and escalation, deposit, renewal</label>
-              <textarea class="in" id="ld-${esc(r.id)}" data-f="details" data-for="${esc(r.id)}" rows="${Math.min(12, Math.max(4, String(r.details || '').split('\n').length + 1))}" maxlength="4000" style="width:100%">${esc(r.details || '')}</textarea></td></tr>`).join('')}
+            <td>${r.fileParts ? `<button class="btn sm" type="button" data-la="open" title="${esc(r.fileName || '')}">Open PDF</button>${more ? ` <span class="fine" style="margin:0">+${more}</span>` : ''}` : more ? `<span class="fine" style="margin:0">${pl(more, 'PDF')}</span>` : '<span class="fine" style="margin:0">none</span>'}</td></tr>
+            <tr data-ld="${esc(r.id)}" class="lmore" ${open ? '' : 'hidden'}><td colspan="5"><div class="lgrid">
+              <label>Commencement<input type="date" data-f="commencement" data-for="${esc(r.id)}" value="${esc(r.commencement || '')}" style="${inStyle}"></label>
+              <label>Expiry<input type="date" data-f="expiry" data-for="${esc(r.id)}" value="${esc(r.expiry || '')}" style="${inStyle}"></label>
+              <label>Rent a month (excl VAT)<input type="number" data-f="rentNow" data-for="${esc(r.id)}" value="${num(r.rentNow) ? esc(String(r.rentNow)) : ''}" min="0" step="0.01" placeholder="R" title="What you pay for this lease each month now, excl VAT" style="${inStyle}"></label>
+              <label>Average over the lease<input type="number" data-f="avgMonth" data-for="${esc(r.id)}" value="${num(r.avgMonth) ? esc(String(r.avgMonth)) : ''}" min="0" step="0.01" placeholder="R" title="Average rent a month over the whole lease, excl VAT" style="${inStyle}"></label>
+              <label class="wide">Notes<input data-f="notes" data-for="${esc(r.id)}" value="${esc(r.notes || '')}" placeholder="Notes" maxlength="300" style="${inStyle}"></label>
+              <label class="wide" for="ld-${esc(r.id)}">Details: landlord, shop, rent and escalation, deposit, renewal
+                <textarea class="in" id="ld-${esc(r.id)}" data-f="details" data-for="${esc(r.id)}" rows="${Math.min(12, Math.max(3, String(r.details || '').split('\n').length + 1))}" maxlength="4000">${esc(r.details || '')}</textarea></label>
+              <div class="wide"><span class="lab" style="margin:0 0 4px">Agreements</span>
+                ${r.fileParts ? `<span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn sm" type="button" data-la="open">${esc(r.fileName || 'Open PDF')}</button><label class="btn sm attach noprint">Replace<input type="file" accept="application/pdf,image/*" data-la="file" data-for="${esc(r.id)}"></label></span>` : `<label class="btn sm attach noprint">Upload PDF<input type="file" accept="application/pdf,image/*" data-la="file" data-for="${esc(r.id)}"></label>`}
+                ${leaseDocs(r).map(d => `<span style="display:flex;gap:4px;align-items:center;margin-top:6px"><button class="btn sm" type="button" data-la="opend" data-k="${esc(d.key)}" data-for="${esc(r.id)}" style="text-align:left;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(d.name)}">${esc(d.name)}</button><button class="btn sm danger noprint" type="button" data-la="deld" data-k="${esc(d.key)}" data-for="${esc(r.id)}" aria-label="Remove ${esc(d.name)}">×</button></span>`).join('')}
+                ${r.fileParts ? `<label class="btn sm attach noprint" style="margin-top:6px">+ Add another PDF<input type="file" accept="application/pdf,image/*" data-la="more" data-for="${esc(r.id)}"></label>` : ''}</div>
+              <div class="wide row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="fine" style="margin:0">${esc(leaseFrom(r))}</span>
+                <button class="btn sm danger noprint" type="button" data-la="del" data-for="${esc(r.id)}">Remove this lease</button></div>
+            </div></td></tr>`; }).join('')}
           </tbody></table></div><p class="empty" id="l-none" hidden>No lease matches that search.</p>` : '<p class="empty">No leases yet. Copy them from BOA reports above, import them, or add one.</p>'}
       </div>`;
     leaseFilter();
@@ -1681,13 +1702,10 @@ table.t tbody tr:hover td { background: var(--panel2); }
     box.onclick = async e => {
       if (e.target.id === 'li-close') { leaseImp = null; drawLeases(); return; }
       if (e.target.id === 'li-save') { impSave(e.target); return; }
-      const b = e.target.closest('button[data-la]'); if (!b) return;
-      const l = rows.find(r => r.id === b.closest('[data-l]').dataset.l);
-      if (b.dataset.la === 'info') {
-        const on = !leaseOpen.has(l.id); on ? leaseOpen.add(l.id) : leaseOpen.delete(l.id);
-        b.textContent = on ? 'Hide details' : l.details ? 'Details' : 'Add details'; b.setAttribute('aria-expanded', on);
-        leaseFilter(); if (on) $('#ld-' + CSS.escape(l.id)).focus();
-      }
+      let b = e.target.closest('button[data-la]');
+      if (!b) { const tr = e.target.closest('tr.lrow'); if (!tr || e.target.closest('input,label,a')) return; b = tr.querySelector('[data-la=info]'); }
+      const l = rows.find(r => r.id === (b.dataset.for || b.closest('[data-l]').dataset.l));
+      if (b.dataset.la === 'info') { leaseOpen.has(l.id) ? leaseOpen.delete(l.id) : leaseOpen.add(l.id); drawLeases(); return; }
       if (b.dataset.la === 'open') openLeaseFile(l);
       const d = b.dataset.k && leaseDocs(l).find(x => x.key === b.dataset.k);
       if (b.dataset.la === 'opend' && d) openLeaseFile(l, d);
