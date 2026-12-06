@@ -350,6 +350,20 @@ table.t tbody tr:hover td { background: var(--panel2); }
   function markSeen(t) { if (!t) return; seen[t.id] = t.updatedAt || new Date().toISOString(); store.set(SEEN(), seen); }
   const lastWords = t => [...(t.updates || [])].reverse().find(u => u.text && !u.kind);
   function entry(text, extra) { return { at: new Date().toISOString(), by: me.email, name: me.name, text: text || '', ...(extra || {}) }; }
+  // CC: other people copied on a task's emails (new task, sent back, done). Up to 10 addresses.
+  const CC_MAX = 10;
+  function parseCC(str) {
+    const all = [...new Set(String(str || '').split(/[\s,;]+/).map(low).filter(Boolean))];
+    const bad = all.filter(e => !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e));
+    return { list: all.filter(e => !bad.includes(e)).slice(0, CC_MAX), bad, many: all.length > CC_MAX };
+  }
+  const ccOf = t => Array.isArray(t.cc) ? t.cc : [];
+  const ccErr = r => r.bad.length ? `Not an email address: ${r.bad.join(', ')}` : r.many ? `At most ${CC_MAX} people in CC.` : '';
+  function ccOptions() {
+    const seen = new Set([...PA_PEOPLE, ...tasks.flatMap(ccOf)]);
+    [me.email, low(NOTIFY.email || ''), low(NOTIFY.pa || '')].forEach(e => seen.delete(e));
+    return [...seen].sort().map(e => `<option value="${esc(e)}">`).join('');
+  }
   const first = n => String(n || '').trim().split(/\s+/)[0] || 'Josh';
   // signed off by Josh: only counts while the task is still the same Done (moved out and back means a new sign-off)
   const ackOf = t => t.status === 'done' && t.ack && t.ack.at && String(t.ack.at) >= String(t.doneAt || '') ? t.ack : null;
@@ -442,6 +456,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
         <label class="urgent"><input type="checkbox" id="a-urg"> Urgent</label>
         <button class="btn primary" type="submit" id="a-go">Add task</button>
         <textarea class="in more hidden" id="a-notes" rows="2" maxlength="4000" placeholder="Details, reference numbers, links (optional)" aria-label="Details"></textarea>
+        ${me.owner ? `<input class="in more hidden" id="a-cc" list="ccs" autocomplete="off" placeholder="CC others on this task's emails (optional): emails separated by commas" aria-label="CC by email">` : ''}
         <div class="extra hidden" id="a-extra">
           <input class="in" id="a-amt" inputmode="decimal" placeholder="Amount to pay (R)" aria-label="Amount to pay in Rand">
           <input class="in" id="a-payee" maxlength="80" list="payees" placeholder="Pay to, e.g. City of Cape Town" aria-label="Pay to">
@@ -450,12 +465,12 @@ table.t tbody tr:hover td { background: var(--panel2); }
           <div class="picked" id="a-picked">${AI ? 'Attach an invoice and Claude reads it and fills in the amount, who to pay, due date and reference. The task name can stay empty.' : ''}</div>
         </div>
       </form>
-      <datalist id="payees"></datalist><datalist id="places"></datalist>
+      <datalist id="payees"></datalist><datalist id="places"></datalist><datalist id="ccs"></datalist>
       <section class="foryou hidden" id="foryou" aria-label="Documents sent to Josh"></section>
       <div class="tabs" id="tabs" role="group" aria-label="Show tasks"></div>
       <div class="board" id="board"></div>`;
     const title = $('#a-title');
-    const more = () => { $('#a-notes').classList.remove('hidden'); $('#a-extra').classList.remove('hidden'); };
+    const more = () => { $('#a-notes').classList.remove('hidden'); $('#a-extra').classList.remove('hidden'); if ($('#a-cc')) $('#a-cc').classList.remove('hidden'); if ($('#ccs')) $('#ccs').innerHTML = ccOptions(); };
     title.addEventListener('focus', more);
     $('#a-files').onchange = () => { const f = [...$('#a-files').files]; $('#a-picked').textContent = f.length ? 'Will attach: ' + f.map(x => x.name).join(', ') : ''; };
     $('#add').onsubmit = async e => {
@@ -463,12 +478,14 @@ table.t tbody tr:hover td { background: var(--panel2); }
       const files = [...$('#a-files').files];
       const t = title.value.trim() || (files.length ? NEW_TITLE : '');
       if (!t) { title.focus(); return; }
+      const cc = parseCC($('#a-cc') ? $('#a-cc').value : '');
+      if (ccErr(cc)) { alert(ccErr(cc)); $('#a-cc').focus(); return; }
       const btn = $('#a-go'); btn.disabled = true;
       const now = new Date().toISOString();
       const doc = {
         title: t, notes: $('#a-notes').value.trim(), cat: $('#a-cat').value, due: $('#a-due').value || '',
         urgent: $('#a-urg').checked, status: 'todo', createdAt: now, createdBy: me.email, createdName: me.name,
-        amount: num($('#a-amt').value), payee: $('#a-payee').value.trim(), place: $('#a-place').value.trim(), paidOn: '', payRef: '', files: 0,
+        amount: num($('#a-amt').value), payee: $('#a-payee').value.trim(), place: $('#a-place').value.trim(), paidOn: '', payRef: '', files: 0, cc: cc.list,
         updates: [entry('', { kind: 'created' })], ...stamp()
       };
       let ref = null;
@@ -479,6 +496,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
         title.value = ''; $('#a-notes').value = ''; $('#a-due').value = ''; $('#a-urg').checked = false;
         $('#a-amt').value = ''; $('#a-payee').value = ''; $('#a-place').value = ''; $('#a-files').value = ''; $('#a-picked').textContent = '';
         $('#a-notes').classList.add('hidden'); $('#a-extra').classList.add('hidden');
+        if ($('#a-cc')) { $('#a-cc').value = ''; $('#a-cc').classList.add('hidden'); }
         tab = 'todo';
       } catch (x) { alert('Could not add the task: ' + (x.code || x.message)); }
       if (ref && files.length) {
@@ -635,17 +653,21 @@ table.t tbody tr:hover td { background: var(--panel2); }
           </div>
           <label class="urgent" style="margin-top:14px"><input type="checkbox" id="e-urg" ${t.urgent ? 'checked' : ''}> Urgent</label>
           <label class="lab" for="e-notes">Details</label><textarea class="in" id="e-notes" rows="6" maxlength="4000">${esc(t.notes || '')}</textarea>
+          <label class="lab" for="e-cc">CC on this task's emails</label><input class="in" id="e-cc" list="ccs" autocomplete="off" placeholder="Emails separated by commas (optional)" value="${esc(ccOf(t).join(', '))}">
           <div class="row" style="margin-top:16px"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="e-cancel">Cancel</button>
             ${me.owner ? '<button class="btn danger" type="button" id="e-del" style="margin-left:auto">Delete task</button>' : ''}</div>
           <p class="err" id="e-err" role="alert"></p>
         </form>`;
       $('#d-x').onclick = closeDrawer;
       $('#e-cancel').onclick = () => { editing = false; drawDrawer(t); };
+      if ($('#ccs')) $('#ccs').innerHTML = ccOptions();
       $('#d-form').onsubmit = async e => {
         e.preventDefault();
         const title = $('#e-title').value.trim(); if (!title) { $('#e-title').focus(); return; }
+        const cc = parseCC($('#e-cc').value);
+        if (ccErr(cc)) { $('#e-err').textContent = ccErr(cc); $('#e-cc').setAttribute('aria-invalid', 'true'); $('#e-cc').focus(); return; }
         try {
-          await col.doc(t.id).update({ title, cat: $('#e-cat').value, due: $('#e-due').value || '', urgent: $('#e-urg').checked, notes: $('#e-notes').value.trim(),
+          await col.doc(t.id).update({ title, cc: cc.list, cat: $('#e-cat').value, due: $('#e-due').value || '', urgent: $('#e-urg').checked, notes: $('#e-notes').value.trim(),
             updates: firebase.firestore.FieldValue.arrayUnion(entry('', { kind: 'edit' })), ...stamp() });
           editing = false;
         } catch (x) { $('#e-err').textContent = 'Not saved: ' + (x.code || x.message); }
@@ -659,7 +681,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
     d.innerHTML = `
       <div class="dh"><h2 id="d-title">${esc(t.title)}</h2><button class="btn x" type="button" id="d-x" aria-label="Close">×</button></div>
       <div class="db">
-        <div class="meta">${t.urgent && t.status !== 'done' ? '<span class="chip urg">Urgent</span>' : ''}<span class="chip cat">${esc(t.cat || 'Other')}</span>${dueChip(t)}<span class="chip">Added by ${esc(t.createdName || '')} ${esc(ago(t.createdAt))}</span></div>
+        <div class="meta">${t.urgent && t.status !== 'done' ? '<span class="chip urg">Urgent</span>' : ''}<span class="chip cat">${esc(t.cat || 'Other')}</span>${dueChip(t)}<span class="chip">Added by ${esc(t.createdName || '')} ${esc(ago(t.createdAt))}</span>${ccOf(t).length ? `<span class="chip" title="${esc(ccOf(t).join(', '))}">CC ${esc(ccOf(t).join(', '))}</span>` : ''}</div>
         ${t.notes ? `<span class="lab">Details</span><p class="notes">${linkify(t.notes)}</p>` : ''}
         <span class="lab">Invoices and files</span>
         <div class="files" id="d-files"><p class="empty" style="padding:0">${t.files ? 'Loading files…' : 'No files yet.'}</p></div>
@@ -989,13 +1011,13 @@ table.t tbody tr:hover td { background: var(--panel2); }
   // ---------- tell the PA about a new task (email via the mailer outbox, WhatsApp via pa-notify) ----------
   const NOTIFY = window.PA_NOTIFY || {};
   // one email to the PA through the mailer outbox (only to her address, see the outbox rule)
-  function mailPA(taskId, subject, body) {
+  function mailPA(taskId, subject, body, cc) {
     const to = low(NOTIFY.email || '');
     if (!to || to === me.email || PREVIEW) return Promise.resolve('');
     const now = new Date().toISOString();
     return db.collection('outbox').add({
       kind: 'pa', taskId, to: [to], sendAs: low(NOTIFY.from || ''), fromName: NOTIFY.fromName || "Josh's Desk", subject: String(subject).slice(0, 180),
-      body, filename: '', pdf: '', sendAt: now, status: 'queued', at: now, by: me.email
+      cc: cc || [], body, filename: '', pdf: '', sendAt: now, status: 'queued', at: now, by: me.email
     }).then(() => 'email', () => '');
   }
   // Josh gets an email from the site (sent by the accounts@ mailer) when someone else marks a task Done
@@ -1011,13 +1033,14 @@ table.t tbody tr:hover td { background: var(--panel2); }
       '', `Give it a thumbs up or send it back: https://cityclubops.co.za/pa/?task=${encodeURIComponent(t.id)}`
     ].join('\n');
     db.collection('outbox').add({
-      kind: 'padone', taskId: t.id, to: [to], sendAs: '', fromName: "Josh's Desk", subject: `Done: ${t.title}`.slice(0, 180),
+      kind: 'padone', taskId: t.id, to: [to], cc: ccOf(t), sendAs: '', fromName: "Josh's Desk", subject: `Done: ${t.title}`.slice(0, 180),
       body, filename: '', pdf: '', sendAt: now, status: 'queued', at: now, by: me.email
     }).catch(() => {});
   }
   async function tellPA(taskId, subject, lines) {
     const hi = `Hi ${NOTIFY.name || ''},`.replace(' ,', ',');
-    const got = await mailPA(taskId, subject, [hi, '', ...lines].join('\n'));
+    const t = tasks.find(x => x.id === taskId) || {};
+    const got = await mailPA(taskId, subject, [hi, '', ...lines].join('\n'), ccOf(t));
     return got ? `${NOTIFY.name || 'Your PA'} gets an email (within 5 minutes).` : '';
   }
   async function notifyPA(taskId, t) {
@@ -1035,11 +1058,12 @@ table.t tbody tr:hover td { background: var(--panel2); }
       t.notes ? '\n' + t.notes : '',
       '', 'Open it here: https://cityclubops.co.za/pa/'
     ].filter((l, i, a) => l !== '' || (a[i - 1] !== '' && i > 0));
-    const jobs = [mailPA(taskId, `${t.urgent ? 'URGENT: ' : ''}New task from ${who}: ${t.title}`, lines.join('\n'))];
+    const jobs = [mailPA(taskId, `${t.urgent ? 'URGENT: ' : ''}New task from ${who}: ${t.title}`, lines.join('\n'), ccOf(t))];
     jobs.push(auth.currentUser.getIdToken().then(tok => fetch('/.netlify/functions/pa-notify', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: JSON.stringify({ taskId }) }))
       .then(r => r.ok ? r.json() : {}).then(j => j.whatsapp === 'sent' ? 'WhatsApp' : '', () => ''));
     const got = (await Promise.all(jobs)).filter(Boolean);
-    return got.length ? `${NOTIFY.name || 'Your PA'} gets ${got.join(' and ')}${got.includes('email') ? ' (within 5 minutes)' : ''}.` : '';
+    const n = ccOf(t).length;
+    return got.length ? `${NOTIFY.name || 'Your PA'} gets ${got.join(' and ')}${got.includes('email') ? ` (within 5 minutes${n ? ', ' + pl(n, 'person', 'people') + ' in CC' : ''})` : ''}.` : '';
   }
   async function quickInvoice(files, input) {
     if (!files.length) return;

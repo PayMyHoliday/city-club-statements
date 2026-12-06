@@ -68,6 +68,8 @@ function sendDue() {
         if (!to) throw new Error('No email address');
         // Josh's Desk task alerts (kind 'pa') have no PDF and their own sender name
         const opts = { name: val_(f.fromName) || CFG.senderName };
+        const cc = (val_(f.cc) || []).join(',');      // Josh's Desk: people copied on a task
+        if (cc) opts.cc = cc;
         if (val_(f.pdf)) opts.attachments = [Utilities.newBlob(Utilities.base64Decode(val_(f.pdf)), 'application/pdf', val_(f.filename) || 'Statement.pdf')];
         if (!sendAs && me !== CFG.sender) opts.from = CFG.sender; // running as someone else: needs a "Send mail as" alias
         GmailApp.sendEmail(to, val_(f.subject) || 'Owner statement', val_(f.body) || '', opts);

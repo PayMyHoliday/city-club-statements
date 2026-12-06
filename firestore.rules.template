@@ -108,10 +108,14 @@ service cloud.firestore {
     // (no PDF, only to her address). The mailer script sends it like the statement emails.
     // Also an email to Josh when someone marks a task Done (kind padone, sent by accounts@, so sendAs is empty).
     match /outbox/{id} {
+      // CC on a desk email must be exactly the CC list saved on that task (only Josh or the task's creator sets it)
+      function ccOk() {
+        return request.resource.data.get('cc', []) == get(/databases/$(database)/documents/patasks/$(request.resource.data.taskId)).data.get('cc', []);
+      }
       allow create: if paTeam() && request.resource.data.kind == 'pa' && request.resource.data.status == 'queued'
-        && request.resource.data.to == ['faaria@boasouthafrica.com'] && request.resource.data.pdf == ''
+        && request.resource.data.to == ['faaria@boasouthafrica.com'] && request.resource.data.pdf == '' && ccOk()
         || paTeam() && request.resource.data.kind == 'padone' && request.resource.data.status == 'queued'
-        && request.resource.data.to == ['josh@thehappyhomeza.com'] && request.resource.data.pdf == '' && request.resource.data.sendAs == '';
+        && request.resource.data.to == ['josh@thehappyhomeza.com'] && request.resource.data.pdf == '' && request.resource.data.sendAs == '' && ccOk();
     }
     // the written summary for each month (parecap/{YYYY-MM})
     match /parecap/{month} {
