@@ -77,6 +77,9 @@ function DbStore(db) {
     },
     async getOverrides() { const d = await db.doc('config/overrides').get(); return d.exists ? Object.assign({}, d.data().accs || {}) : {}; },
     saveOverrides(o) { return queue('ov', () => db.doc('config/overrides').set({ accs: o })); },
+    // owners' bank details for the Bank payouts tab (office only)
+    async getPayees() { const d = await db.doc('config/payees').get(); return d.exists ? Object.assign({}, d.data()) : null; },
+    savePayees(c) { return queue('payees', () => db.doc('config/payees').set(c)); },
   };
 }
 function LocalStore() {
@@ -109,12 +112,14 @@ function LocalStore() {
     async deleteMonth(id) { delete mem.months[id]; flush(); },
     async getOverrides() { return Object.assign({}, mem.overrides || {}); },
     async saveOverrides(o) { mem.overrides = o; flush(); },
+    async getPayees() { return mem.payees ? JSON.parse(JSON.stringify(mem.payees)) : null; },
+    async savePayees(c) { mem.payees = JSON.parse(JSON.stringify(c)); flush(); },
   };
 }
 
 /* ------------------------------------------------------------------ state */
 const state = {
-  sel: new Set(), outbox: [], mailUi: {}, mail: null,
+  sel: new Set(), outbox: [], mailUi: {}, mail: null, po: { cfg: null },
   store: null, months: [], monthId: null, statements: new Map(), overrides: {}, ownersSaved: {}, source: null,
   own: { sel: null, q: '', modal: null, form: null, level: 'list' }, prevCache: {},
   tab: 'upload', building: null, acc: null, level: 'building',
@@ -202,7 +207,7 @@ async function refreshInvoiceDetails(id) {
   }
 }
 async function openMonth(id, keepTab) {
-  state.monthId = id; pref('month', id); state.prevCache = {};
+  state.monthId = id; pref('month', id); state.prevCache = {}; state.po.dl = null;
   state.statements = new Map();
   state.busy = 'Opening ' + H.monthLabel(id) + '…'; render();
   const rows = await state.store.getStatements(id);
@@ -731,6 +736,7 @@ function renderNow() { // shared handlers re-render whichever screen is open
   const tabs = [
     { tab: 'upload', label: 'Upload', step: '1' },
     ...STAGES.map(s => ({ tab: s.tab, label: s.label, step: s.step, count: sm[s.key] })),
+    { tab: 'payouts', label: 'Bank payouts' },
     { tab: 'history', label: 'History' },
     { tab: 'activity', label: 'Activity' },
     { tab: 'owners', label: 'Manage owners' },
@@ -772,6 +778,7 @@ function body() {
   if (state.tab === 'activity') return activityView();
   if (!state.monthId) return `<div class="empty">No month yet. Start on the Upload tab.</div>`;
   if (state.tab === 'final') return finalView();
+  if (state.tab === 'payouts') return payoutsView();
   return stageView(STAGE_BY_TAB[state.tab]);
 }
 
@@ -1222,6 +1229,332 @@ function finalView() {
   ${closeBox(fin, waiting)}
   ${fin.length ? finalTable(fin) : `<div class="col"><div class="empty">No final statements yet. Sign them off on Current statements.</div></div>`}`;
 }
+/* ------------------------------------------------------------------ bank payouts (Netbank bulk payment CSV)
+   Office only. Bank details live in config/payees (office-only by the database rules), never in the code:
+   { accounts: [{ id, number, name, ben }], byBuilding: { building: accountId },
+     payees: { id: { accs: [register accounts], share: co-owner name or '', name, acct, sub, branch, my, ben, from, other } },
+     months: { 'YYYY-MM': { on: [row keys], off: [row keys] } } }
+   One CSV row per Management / Fixed management statement (one per co-owner on split statements).
+   A payee is found by the register units it covers, so it still fits when units are pooled or unpooled. */
+const PO_DEFAULT_ACCOUNTS = [
+  { id: 'pmh', number: '', name: 'Happy Home Hotels', ben: 'Happy Home Payout' },
+  { id: 'ccp', number: '', name: 'City Club Prop (Pty) Ltd', ben: '' },
+];
+// WEX, York, Signature and Riverlands are paid from Happy Home Hotels; the rest from City Club Prop
+const PO_PMH_BUILDINGS = /wex|york|signature|riverlands/i;
+const PO_HEADER = " ,from account description,my statement description',beneficiary account number,beneficiary sub account number,beneficiary account branch code,Benificiary name ,beneficiary statement description,amount";
+function poBlank() { return { accounts: JSON.parse(JSON.stringify(PO_DEFAULT_ACCOUNTS)), byBuilding: {}, payees: {}, months: {} }; }
+async function poLoad(force) {
+  if (state.po.cfg && !force) return state.po.cfg;
+  let c = null;
+  try { c = state.store.getPayees ? await state.store.getPayees() : null; } catch (e) { state.po.err = 'Could not load the bank details. Check your connection and refresh.'; }
+  c = Object.assign(poBlank(), c || {});
+  if (!c.accounts.length) c.accounts = poBlank().accounts;
+  state.po.cfg = c; return c;
+}
+async function poSave(msg) {
+  try { await state.store.savePayees(JSON.parse(JSON.stringify(state.po.cfg))); if (msg) toast(msg); }
+  catch (e) { toast('Could not save the bank details. Check your connection and try again.'); }
+}
+const poNorm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const poDigits = s => String(s || '').replace(/\D+/g, '');
+function poAcct(id) { const a = state.po.cfg.accounts; return a.find(x => x.id === id) || a[0]; }
+function poDefaultFrom(building) {
+  const c = state.po.cfg, set = c.byBuilding[building];
+  if (set && c.accounts.some(a => a.id === set)) return set;
+  const want = PO_PMH_BUILDINGS.test(building || '') ? 'pmh' : 'ccp';
+  return (c.accounts.find(a => a.id === want) || c.accounts[0]).id;
+}
+const poKey = (s, i) => s.acc + (i == null ? '' : '#' + i);
+function poShareOk(x, p) {
+  if (!p) return !x.share;
+  const a = poNorm(x.share), b = poNorm(p.name);
+  return !!a && !!b && (a === b || a.includes(b) || b.includes(a));
+}
+// payees whose units overlap this statement (and the same co-owner), best fit first
+function poPayees(s, p) {
+  const accs = s.acc.split('+');
+  return Object.entries(state.po.cfg.payees).map(([id, x]) => ({ id, x, n: (x.accs || []).filter(a => accs.includes(a)).length }))
+    .filter(r => r.n && poShareOk(r.x, p))
+    .sort((a, b) => b.n - a.n || Math.abs((a.x.accs || []).length - accs.length) - Math.abs((b.x.accs || []).length - accs.length));
+}
+function poBuildingShort(b) { return b === '1 On Albert' ? 'Albert' : b === '22 On York' ? 'York' : b === 'City Club Signature' ? 'Signature' : b; }
+function poLabel(s) {
+  const u = s.parts ? s.parts.map(p => p.unit).filter(Boolean).join('/') : (s.unit || '');
+  return (poBuildingShort(s.building) + (u ? ' ' + u : '')).trim();
+}
+function poRows() {
+  const id = state.monthId, sel = (state.po.cfg.months[id] || {});
+  const on = new Set(sel.on || []), off = new Set(sel.off || []);
+  return finalKeys(list().filter(s => PAID_DEALS.includes(s.deal))).map(({ s, p, i }) => {
+    const key = poKey(s, i), found = poPayees(s, p), pe = found[0] || null, x = pe ? pe.x : null;
+    const amount = H.round2(p ? p.amount : H.compute(s).payout), rec = (s.paidOut || {})[payKey(i)] || null;
+    const ready = !!(x && x.acct && x.branch), can = ready && amount > 0;
+    const dflt = can && !x.other && s.status === 'final' && !rec;
+    return { key, s, p, i, pid: pe && pe.id, x, more: found.length - 1, amount, rec, ready, can, from: (x && x.from && state.po.cfg.accounts.some(a => a.id === x.from)) ? x.from : poDefaultFrom(s.building),
+      on: can && (on.has(key) || (!off.has(key) && dflt)) };
+  });
+}
+function poCsvCell(v) { const t = String(v == null ? '' : v); return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }
+function poCsv(rows, acct) {
+  const lines = rows.map(r => [acct.number, acct.name, r.x.my, r.x.acct, r.x.sub || '', r.x.branch, r.x.name, r.x.ben, r.amount.toFixed(2)].map(poCsvCell).join(','));
+  return [PO_HEADER, ...lines].join('\r\n'); // CRLF, no newline at the end, as Netbank's own export
+}
+function poSetOn(keys, on) {
+  const id = state.monthId, c = state.po.cfg, m = c.months[id] = c.months[id] || { on: [], off: [] };
+  const ks = new Set(keys);
+  m.on = (m.on || []).filter(k => !ks.has(k)); m.off = (m.off || []).filter(k => !ks.has(k));
+  (on ? m.on : m.off).push(...keys);
+}
+
+function payoutsView() {
+  if (!state.monthId) return `<div class="col"><div class="empty">Open a month first.</div></div>`;
+  if (!state.po.cfg) { poLoad().then(() => { if (state.tab === 'payouts') render(); }); return `<div class="loading">Loading bank details…</div>`; }
+  const c = state.po.cfg, rows = poRows(), order = buildingOrder();
+  rows.sort((a, b) => order.indexOf(a.s.building) - order.indexOf(b.s.building) || firstUnit(a.s).localeCompare(firstUnit(b.s), undefined, { numeric: true }) || (a.i || 0) - (b.i || 0));
+  const missing = rows.filter(r => !r.ready).length, notFinal = rows.filter(r => r.s.status !== 'final').length;
+  const dl = state.po.dl;
+  const section = a => {
+    const rs = rows.filter(r => r.from === a.id), picked = rs.filter(r => r.on), total = H.round2(picked.reduce((t, r) => t + r.amount, 0));
+    const blds = [...new Set(rs.map(r => r.s.building))];
+    const noNo = !poDigits(a.number);
+    return `<section class="col po-sec">
+      <div class="po-head"><div><h2>From ${esc(a.name || 'account')}</h2><span class="hint">${a.number ? 'Account ' + esc(a.number) : 'No account number yet'} · <button class="btn link" data-act="po-settings" style="padding:0">Change</button></span></div>
+        <div class="po-tot"><span class="k">${picked.length} of ${rs.length} selected</span><span class="v num">${H.money(total)}</span></div>
+        <button class="btn primary" data-act="po-dl" data-a="${esc(a.id)}" ${picked.length && !noNo ? '' : 'disabled'} title="${noNo ? 'Add this account number first (Change)' : ''}">Download CSV</button></div>
+      ${dl && dl.a === a.id && dl.keys.length ? `<div class="note info po-dlnote">Downloaded ${dl.n} ${dl.n === 1 ? 'payment' : 'payments'} for ${H.money(dl.total)}. Once the bank has paid them: <button class="btn link" data-act="po-markpaid" data-a="${esc(a.id)}">Mark ${dl.keys.length === 1 ? 'it' : 'these ' + dl.keys.length} paid on Final</button><button class="btn link" data-act="po-dl-x">Not now</button></div>` : ''}
+      ${rs.length ? `<div class="table-wrap"><table class="t po-t"><thead><tr><th><input type="checkbox" data-po-all="${esc(a.id)}" aria-label="Select all from ${esc(a.name)}" ${rs.some(r => r.can) && rs.filter(r => r.can).every(r => r.on) ? 'checked' : ''}></th><th>Owner and unit</th><th>Pay to</th><th>Statement descriptions</th><th class="r">Amount</th><th>From</th><th></th></tr></thead>
+      ${blds.map(b => { const br = rs.filter(r => r.s.building === b), bc = br.filter(r => r.can);
+        return `<tbody><tr class="bgrp"><td><input type="checkbox" data-po-b="${esc(b)}" data-a="${esc(a.id)}" aria-label="Select all in ${esc(b)}" ${bc.length ? '' : 'disabled'} ${bc.length && bc.every(r => r.on) ? 'checked' : ''}></td><td colspan="6"><b>${esc(b)}</b> <span class="bgrp-n">${br.filter(r => r.on).length} of ${br.length} · <span class="num">${H.money(br.filter(r => r.on).reduce((t, r) => t + r.amount, 0))}</span></span></td></tr>
+        ${br.map(poRow).join('')}</tbody>`; }).join('')}
+      </table></div>` : `<div class="empty">No payouts from this account this month.</div>`}
+    </section>`;
+  };
+  return `
+  <div class="stage-head">
+    <div><h1>Bank payouts · ${esc(H.monthLabel(state.monthId))}</h1><p class="lead" style="margin:0">Tick the owners to pay, then download a Netbank bulk payment file for each account. Management and Fixed management payouts only.</p></div>
+    <div class="sum"><button class="btn" data-act="po-import">Import bank details from a Netbank CSV</button><input type="file" id="po-file" accept=".csv,text/csv" multiple hidden></div>
+  </div>
+  ${state.po.err ? `<div class="note bad" style="margin-bottom:12px">${esc(state.po.err)}</div>` : ''}
+  ${rows.length && (missing || notFinal) ? `<div class="notes" style="margin:0 0 14px">${missing ? `<div class="note">${missing} ${missing === 1 ? 'payout has' : 'payouts have'} no bank details yet, so ${missing === 1 ? 'it stays' : 'they stay'} off the file. Use <b>Add bank details</b> on the row, or import last month's Netbank CSV.</div>` : ''}${notFinal ? `<div class="note info">${notFinal} ${notFinal === 1 ? 'statement is' : 'statements are'} not signed off yet. ${notFinal === 1 ? 'It starts' : 'They start'} unticked; tick to pay anyway.</div>` : ''}</div>` : ''}
+  ${rows.length ? c.accounts.map(section).join('') : `<div class="col"><div class="empty">No Management or Fixed management statements in ${esc(H.monthLabel(state.monthId))} yet.</div></div>`}
+  ${state.po.edit ? poEditDialog() : ''}${state.po.imp ? poImportDialog() : ''}${state.po.settings ? poSettingsDialog() : ''}`;
+}
+function poRow(r) {
+  const x = r.x, s = r.s, who = r.p ? r.p.name : (s.owner || '-');
+  const chips = [
+    s.status !== 'final' ? `<span class="chip warn">${s.status === 'draft' ? 'In review' : 'Not signed off'}</span>` : '',
+    r.rec ? `<span class="chip good" title="Marked paid ${esc(whenText(r.rec.at))}">Paid</span>` : '',
+    x && x.other ? `<span class="chip" title="Left off the file unless you tick it">Paid another way</span>` : '',
+    r.amount <= 0 ? `<span class="chip bad">Nothing to pay</span>` : '',
+    r.more > 0 ? `<span class="chip warn" title="These units have ${r.more + 1} different bank accounts on file. Unpool the statement on To review to pay each one separately.">${r.more + 1} bank accounts</span>` : '',
+  ].join(' ');
+  return `<tr class="${r.on ? 'po-on' : ''}"><td><input type="checkbox" data-po="${esc(r.key)}" ${r.on ? 'checked' : ''} ${r.can ? '' : 'disabled'} aria-label="Pay ${esc(who)}"></td>
+    <td><b>${esc(who)}</b>${r.p ? ` <span class="chip">${H.pctText(r.p.pct)}</span>` : ''}<div class="hint">${esc(s.parts ? s.unit : H.unitLine(s))} · ${esc(s.deal)}</div>${chips ? `<div>${chips}</div>` : ''}</td>
+    <td>${x && x.acct ? `${esc(x.name)}<div class="hint num">${esc(x.acct)} · branch ${esc(x.branch)}</div>` : '<span class="hint">No bank details</span>'}</td>
+    <td>${x && x.acct ? `<div class="po-desc">${esc(x.my)}</div><div class="hint po-desc">${esc(x.ben)}</div>` : ''}</td>
+    <td class="r num"><b>${H.moneySigned(r.amount)}</b></td>
+    <td>${x ? `<select class="ed" data-po-from="${esc(r.pid)}" aria-label="Pay from">${state.po.cfg.accounts.map(a => `<option value="${esc(a.id)}" ${a.id === r.from ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>` : ''}</td>
+    <td class="r"><button class="btn link" data-act="po-edit" data-k="${esc(r.key)}">${x ? 'Edit' : 'Add bank details'}</button></td></tr>`;
+}
+function poEditDialog() {
+  const e = state.po.edit, f = e.f, c = state.po.cfg;
+  const fld = (k, label, help, attrs = '') => `<div class="fld"><label for="po-${k}">${label}</label><input class="ed" id="po-${k}" data-pof="${k}" value="${esc(f[k] || '')}" autocomplete="off" ${attrs}>${help ? `<span class="help">${help}</span>` : ''}</div>`;
+  return `<div class="overlay"><div class="dialog" role="dialog" aria-modal="true"><div class="panel-h"><h2>Bank details · ${esc(e.title)}</h2><button class="btn link" data-act="po-edit-x">Close</button></div><div class="panel-b">
+    <p class="hint" style="margin:0">Kept for every month. Only office logins can see these.</p>
+    <div class="form">
+      ${fld('name', 'Beneficiary name')}
+      ${fld('acct', 'Account number', '', 'inputmode="numeric"')}
+      ${fld('branch', 'Branch code', '', 'inputmode="numeric"')}
+      ${fld('sub', 'Sub account number', 'Usually empty', 'inputmode="numeric"')}
+      ${fld('my', 'My statement description', 'Shows on your bank statement')}
+      ${fld('ben', 'Beneficiary statement description', "Shows on the owner's statement")}
+      <div class="fld"><label for="po-from">Pay from</label><select class="ed wide" id="po-from" data-pof="from">${c.accounts.map(a => `<option value="${esc(a.id)}" ${a.id === f.from ? 'selected' : ''}>${esc(a.name)}${a.number ? ' · ' + esc(a.number) : ''}</option>`).join('')}</select></div>
+      <div class="fld"><label>&nbsp;</label><label class="tick"><input type="checkbox" data-pof="other" ${f.other ? 'checked' : ''}> Paid another way: leave off the file unless I tick it</label></div>
+    </div>
+    ${e.err ? `<div class="note bad">${esc(e.err)}</div>` : ''}
+    <div class="modal-act">${e.pid ? '<button class="btn danger" data-act="po-edit-del" style="margin-right:auto">Remove bank details</button>' : ''}<button class="btn" data-act="po-edit-x">Cancel</button><button class="btn primary" data-act="po-edit-save">Save</button></div></div></div></div>`;
+}
+function poOpenEdit(key) {
+  const r = poRows().find(x => x.key === key); if (!r) return;
+  const x = r.x || {}, a = poAcct(r.from), label = poLabel(r.s), who = r.p ? r.p.name : (r.s.owner || '');
+  state.po.edit = { key, pid: r.pid || null, title: (who ? who + ' · ' : '') + label, f: r.x ? Object.assign({ sub: '', other: false }, x, { from: r.from }) : { name: (who ? who + ' - ' : '') + label, acct: '', branch: '', sub: '', my: label + ' Payout', ben: a.ben || label + ' Payout', from: r.from, other: false } };
+  render(); const n = $('#po-acct'); if (n && !r.x) n.focus();
+}
+async function poSaveEdit() {
+  const e = state.po.edit, f = e.f, c = state.po.cfg;
+  const acct = poDigits(f.acct), branch = poDigits(f.branch), sub = poDigits(f.sub);
+  if (!String(f.name || '').trim()) { e.err = 'Type the beneficiary name.'; return render(); }
+  if (acct.length < 5 || acct.length > 16) { e.err = 'The account number should be 5 to 16 digits.'; return render(); }
+  if (branch.length !== 6) { e.err = 'The branch code should be 6 digits.'; return render(); }
+  if (!String(f.my || '').trim() || !String(f.ben || '').trim()) { e.err = 'Fill in both statement descriptions.'; return render(); }
+  const r = poRows().find(x => x.key === e.key);
+  const rec = { name: f.name.trim(), acct, branch, sub, my: f.my.trim(), ben: f.ben.trim(), from: f.from, other: !!f.other, at: new Date().toISOString(), by: whoAmI() };
+  if (e.pid && c.payees[e.pid]) Object.assign(c.payees[e.pid], rec);
+  else if (r) c.payees['p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)] = Object.assign({ accs: r.s.acc.split('+'), share: r.p ? r.p.name : '' }, rec);
+  state.po.edit = null; render();
+  await poSave('Bank details saved');
+}
+
+/* ---- import bank details from a Netbank bulk payment CSV (the file the bank accepts) */
+function poParseCsv(text) {
+  const out = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); out.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); out.push(row); }
+  return out.filter(r => r.some(x => String(x).trim()));
+}
+// which register units a bank line is for: building + unit numbers, else the owner's name
+function poMatch(text) {
+  const t = ' ' + poNorm(text) + ' ', units = unitIndex().map(u => ({ acc: u.r.acc, b: u.r.property, unit: String(u.r.unit || ''), owner: u.now.name || '', split: u.now.split || '' }));
+  const STOP = new Set(['on', 'the', 'city', 'club', 'hotel', 'hotels', 'view', 'street']);
+  const words = b => poNorm(b).split(' ').filter(w => w.length > 2 && !/^\d+$/.test(w) && !STOP.has(w));
+  const blds = [...new Set(units.map(u => u.b))].filter(b => words(b).some(w => t.includes(' ' + w + ' ')));
+  const nums = [...new Set((poNorm(text).match(/\b\d{3}\b/g) || []))];
+  const ownerHit = list => {
+    let best = [], len = 0;
+    for (const u of list) for (const part of String(u.owner).split(/[\/&,+]|\band\b/i).map(poNorm).filter(x => x.length >= 4)) {
+      if (t.includes(' ' + part + ' ') && part.length >= len) { if (part.length > len) best = []; len = part.length; best.push(u); }
+    }
+    return best;
+  };
+  let hit = [];
+  for (const b of blds.length ? blds : [null]) {
+    const inB = b ? units.filter(u => u.b === b) : units;
+    let h = nums.length ? inB.filter(u => nums.some(n => new RegExp('(^|\\D)' + n + '(\\D|$)').test(u.unit))) : [];
+    if (!h.length && b && inB.length === 1) h = inB;
+    if (!h.length) h = ownerHit(inB);
+    if (!h.length && b) { const nb = inB.filter(u => !u.unit); if (nb.length === 1) h = nb; }
+    hit.push(...h);
+  }
+  hit = [...new Map(hit.map(u => [u.acc, u])).values()];
+  if (!hit.length) return null;
+  // a co-owner named on the line (split statements, e.g. City Club Signature)
+  const names = H.parseSplit(hit[0].split).map(p => p.name);
+  const share = names.find(n => poNorm(n).split(' ').some(w => w.length > 2 && t.includes(' ' + w + ' '))) || '';
+  return { accs: hit.map(u => u.acc), share };
+}
+const poMatchLabel = m => m ? m.accs.map(a => { const r = H.byAcc.get(a); return r ? poBuildingShort(r.property) + (r.unit ? ' ' + r.unit : '') : a; }).join(', ') + (m.share ? ' · ' + m.share : '') : '';
+async function poImportFiles(files) {
+  const c = await poLoad(), lines = [];
+  for (const file of files) {
+    const rows = poParseCsv(await file.text());
+    for (const r of rows) {
+      if (r.length < 9 || !/^\d{5,}$/.test(poDigits(r[0])) || !poDigits(r[3])) continue; // header or blank
+      const [fromNo, fromName, my, acct, sub, branch, name, ben] = r.map(x => String(x || '').trim());
+      const text = my + ' ' + name, m = poMatch(text);
+      lines.push({ fromNo: poDigits(fromNo), fromName, my, acct: poDigits(acct), sub: poDigits(sub), branch: poDigits(branch), name, ben, amount: H.toNum(r[8]), m, use: m ? 'y' : 'n', file: file.name });
+    }
+  }
+  if (!lines.length) { toast('No payment lines found in that file'); return; }
+  state.po.imp = { lines };
+  render();
+}
+function poImportDialog() {
+  const L = state.po.imp.lines, ok = L.filter(l => l.m && l.use === 'y').length;
+  const opts = l => { const all = unitIndex().filter(u => u.now.deal !== H.COMPANY); return `<select class="ed" data-poi="${L.indexOf(l)}" aria-label="Units for this line"><option value="">Skip this line</option>${l.m ? `<option value="__m" ${l.use === 'y' ? 'selected' : ''}>${esc(poMatchLabel(l.m))}</option>` : ''}${all.map(u => `<option value="${esc(u.r.acc)}">${esc(poBuildingShort(u.r.property) + (u.r.unit ? ' ' + u.r.unit : '') + ' · ' + (u.now.name || ''))}</option>`).join('')}</select>`; };
+  return `<div class="overlay"><div class="dialog wide-d" role="dialog" aria-modal="true"><div class="panel-h"><h2>Import bank details</h2><button class="btn link" data-act="po-imp-x">Close</button></div><div class="panel-b">
+    <p style="margin:0">${L.length} payment lines found. ${ok} matched to units. Check each match, pick the unit for any that didn't match, then save. Amounts in the file are ignored: the month's payouts are used.</p>
+    <div class="table-wrap"><table class="t"><thead><tr><th>Line in the file</th><th>Pay to</th><th>Units</th></tr></thead><tbody>
+    ${L.map(l => `<tr><td>${esc(l.my)}<div class="hint">${esc(l.fromName)} · ${esc(l.fromNo)}</div></td><td>${esc(l.name)}<div class="hint num">${esc(l.acct)} · ${esc(l.branch)}</div></td><td>${opts(l)}${!l.m && l.use === 'n' ? ' <span class="chip warn">Not matched</span>' : ''}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="modal-act"><button class="btn" data-act="po-imp-x">Cancel</button><button class="btn primary" data-act="po-imp-save">Save ${L.filter(l => l.use !== 'n').length} bank details</button></div></div></div></div>`;
+}
+async function poImportSave() {
+  const c = state.po.cfg, L = state.po.imp.lines; let n = 0;
+  for (const l of L) {
+    if (l.use === 'n' || !l.acct) continue;
+    const m = l.use === 'y' ? l.m : { accs: [l.use], share: '' };
+    let a = c.accounts.find(x => poDigits(x.number) === l.fromNo);
+    if (!a) {
+      // fill in a default account's number by its name, else add the account
+      a = c.accounts.find(x => !poDigits(x.number) && poNorm(x.name).split(' ')[0] === poNorm(l.fromName).split(' ')[0] && poNorm(l.fromName).includes(poNorm(x.name).split(' ').slice(0, 2).join(' ')));
+      if (a) a.number = l.fromNo; else { a = { id: 'a' + l.fromNo, number: l.fromNo, name: l.fromName, ben: '' }; c.accounts.push(a); }
+    }
+    const same = Object.entries(c.payees).find(([, x]) => (x.share || '') === (m.share || '') && x.accs.length === m.accs.length && x.accs.every(y => m.accs.includes(y)));
+    const rec = { accs: m.accs, share: m.share || '', name: l.name, acct: l.acct, sub: l.sub, branch: l.branch, my: l.my, ben: l.ben, from: a.id, other: same ? !!same[1].other : false, at: new Date().toISOString(), by: whoAmI(), src: l.file };
+    if (same) c.payees[same[0]] = rec; else c.payees['p' + Date.now().toString(36) + (n + 1) + Math.random().toString(36).slice(2, 5)] = rec;
+    n++;
+  }
+  state.po.imp = null; render();
+  await poSave(`${n} bank details saved`);
+  render();
+}
+
+/* ---- the two paying accounts and which buildings use which */
+function poSettingsDialog() {
+  const d = state.po.settings, blds = [...new Set(list().filter(s => PAID_DEALS.includes(s.deal)).map(s => s.building).concat(buildingOrder()))];
+  return `<div class="overlay"><div class="dialog" role="dialog" aria-modal="true"><div class="panel-h"><h2>Paying accounts</h2><button class="btn link" data-act="po-set-x">Close</button></div><div class="panel-b">
+    ${d.accounts.map((a, i) => `<div class="form"><div class="fld"><label>Account name</label><input class="ed" data-pos="${i}.name" value="${esc(a.name)}"></div><div class="fld"><label>Account number</label><input class="ed" data-pos="${i}.number" value="${esc(a.number)}" inputmode="numeric"></div>
+      <div class="fld"><label>Default beneficiary statement description</label><input class="ed" data-pos="${i}.ben" value="${esc(a.ben || '')}"><span class="help">For new owners. Empty = same as my description.</span></div></div>`).join('<hr class="po-hr">')}
+    <div><b>Default account per building</b><p class="hint" style="margin:2px 0 8px">Used for owners who have no account picked on their own bank details.</p>
+    <div class="form">${blds.map(b => `<div class="fld"><label>${esc(b)}</label><select class="ed" data-posb="${esc(b)}">${d.accounts.map(a => `<option value="${esc(a.id)}" ${a.id === (d.byBuilding[b] || (PO_PMH_BUILDINGS.test(b) ? 'pmh' : 'ccp')) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>`).join('')}</div></div>
+    ${d.err ? `<div class="note bad">${esc(d.err)}</div>` : ''}
+    <div class="modal-act"><button class="btn" data-act="po-set-x">Cancel</button><button class="btn primary" data-act="po-set-save">Save</button></div></div></div></div>`;
+}
+
+async function payoutAction(act, t) {
+  const c = state.po.cfg;
+  switch (act) {
+    case 'po-import': { const f = $('#po-file'); if (f) { f.value = ''; f.click(); } return; }
+    case 'po-imp-x': state.po.imp = null; return render();
+    case 'po-imp-save': return poImportSave();
+    case 'po-edit': return poOpenEdit(t.dataset.k);
+    case 'po-edit-x': state.po.edit = null; return render();
+    case 'po-edit-save': return poSaveEdit();
+    case 'po-edit-del': { const e = state.po.edit; if (e && e.pid) delete c.payees[e.pid]; state.po.edit = null; render(); return poSave('Bank details removed'); }
+    case 'po-settings': state.po.settings = { accounts: JSON.parse(JSON.stringify(c.accounts)), byBuilding: Object.assign({}, c.byBuilding) }; return render();
+    case 'po-set-x': state.po.settings = null; return render();
+    case 'po-set-save': {
+      const d = state.po.settings;
+      for (const a of d.accounts) { a.number = poDigits(a.number); a.name = String(a.name || '').trim(); if (!a.name) { d.err = 'Each account needs a name.'; return render(); } }
+      c.accounts = d.accounts; c.byBuilding = d.byBuilding; state.po.settings = null; render(); return poSave('Paying accounts saved');
+    }
+    case 'po-dl': {
+      const a = poAcct(t.dataset.a), rows = poRows().filter(r => r.on && r.from === a.id);
+      if (!rows.length) return;
+      const name = `${a.name} payouts - ${H.monthLabel(state.monthId)}.csv`.replace(/[\\/:*?"<>|]+/g, '-');
+      await saveBlob(name, new Blob([poCsv(rows, a)], { type: 'text/csv' }));
+      const keys = rows.filter(r => !r.rec && r.s.status === 'final').map(r => r.key);
+      state.po.dl = { a: a.id, n: rows.length, total: H.round2(rows.reduce((x, r) => x + r.amount, 0)), keys };
+      await poSave(); return render();
+    }
+    case 'po-dl-x': state.po.dl = null; return render();
+    case 'po-markpaid': {
+      const d = state.po.dl; if (!d) return;
+      const rows = poRows().filter(r => d.keys.includes(r.key) && !r.rec);
+      for (const r of rows) setPaid(r.s, r.i, true);
+      state.po.dl = null; render(); toast(`${rows.length} ${rows.length === 1 ? 'payout' : 'payouts'} marked paid`); return;
+    }
+  }
+}
+document.addEventListener('change', e => {
+  const d = e.target.dataset || {}, c = state.po && state.po.cfg;
+  if (e.target.id === 'po-file' && e.target.files.length) { poImportFiles([...e.target.files]).catch(x => toast('Could not read that file: ' + (x.message || x))); return; }
+  if (!c) return;
+  if (d.po != null) { poSetOn([d.po], e.target.checked); render(); poSave(); return; }
+  if (d.poAll != null || d.poB != null) {
+    const keys = poRows().filter(r => r.can && r.from === (d.poAll != null ? d.poAll : d.a) && (d.poB == null || r.s.building === d.poB)).map(r => r.key);
+    poSetOn(keys, e.target.checked); render(); poSave(); return;
+  }
+  if (d.poFrom != null) { const x = c.payees[d.poFrom]; if (x) { x.from = e.target.value; render(); poSave('Moved to ' + poAcct(x.from).name); } return; }
+  if (d.pof != null && state.po.edit) { state.po.edit.f[d.pof] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; state.po.edit.err = ''; return; }
+  if (d.poi != null && state.po.imp) { const l = state.po.imp.lines[+d.poi], v = e.target.value; l.use = v === '__m' ? 'y' : v || 'n'; render(); return; }
+  if (d.pos != null && state.po.settings) { const [i, k] = d.pos.split('.'); state.po.settings.accounts[+i][k] = e.target.value; return; }
+  if (d.posb != null && state.po.settings) { state.po.settings.byBuilding[d.posb] = e.target.value; return; }
+});
+document.addEventListener('input', e => {
+  const d = e.target.dataset || {};
+  if (d.pof != null && state.po && state.po.edit && e.target.type !== 'checkbox') state.po.edit.f[d.pof] = e.target.value;
+  if (d.pos != null && state.po && state.po.settings) { const [i, k] = d.pos.split('.'); state.po.settings.accounts[+i][k] = e.target.value; }
+});
+
 // every email row on the Final tab (one per co-owner on split statements)
 function finalKeys(list) { return list.flatMap(s => { const sh = H.shares(s, H.compute(s).payout); return (sh.length ? sh.map((p, i) => ({ s, p, i })) : [{ s, p: null, i: null }]); }); }
 function finalTable(fin) {
@@ -3158,6 +3491,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.tab) {
     state.tab = t.dataset.tab; pref('tab', state.tab); state.confirm = null;
     if (state.tab === 'history') state.hist.rows = null;
+    if (state.tab === 'payouts') state.po = { cfg: null };
     state.building = null; state.acc = null; state.level = 'building'; state.own.level = 'list'; state.own.modal = null; render(); window.scrollTo(0, 0); return;
   }
   if (t.dataset.hb) { Object.assign(state.hist, { b: t.dataset.hb, o: null, acc: null, level: 'owner' }); render(); return; }
@@ -3175,6 +3509,7 @@ document.addEventListener('click', async e => {
   if (act.startsWith('mail-')) return mailAction(act, t);
   if (act.startsWith('b24-')) return b24Action(act, t);
   if (act.startsWith('team-')) return teamAction(act, t);
+  if (act.startsWith('po-')) return payoutAction(act, t);
   if (act.startsWith('notice-')) return noticeAction(act, t);
   const s = state.acc ? state.statements.get(state.acc) : null;
   const stage = STAGE_BY_TAB[state.tab];
