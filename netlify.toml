@@ -10,3 +10,5 @@
 # and again for this site on 2026-12-06). Without the BOA key here, statements-site builds failed the scan.
 [build.environment]
   SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "AIzaSyBJFtalanOP2bxe4RPz9lGrAFKujINzOEE,AIzaSyAw9GjLvpzZLflc6MWpZrzEZJKPPmv1OgU"
+  # the list above names those keys, so the scan must not flag the list itself
+  SECRETS_SCAN_OMIT_KEYS = "SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES"
