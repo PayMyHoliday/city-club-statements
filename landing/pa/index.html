@@ -1478,6 +1478,9 @@ table.t tbody tr:hover td { background: var(--panel2); }
   let leaseQ = '', leaseAdd = false, leaseImp = null;
   const leaseOpen = new Set();
   const normName = s => String(s || '').normalize('NFC').trim().toLowerCase();
+  // where a lease came from, so a wrong copy or import can be picked out
+  const leaseFrom = l => { const w = { boa: 'Copied from BOA reports', import: 'Imported', desk: 'Added here' }[l.from] || 'Added here';
+    const t = l.created || l.at; return t ? `${w} · last changed ${new Date(t).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : w; };
   const leaseHay = l => [l.loc, l.notes, l.details, l.fileName, ...leaseDocs(l).map(d => d.name), l.commencement, l.expiry, l.avgMonth ? money0(l.avgMonth) : '', l.rentNow ? money0(l.rentNow) : ''].join(' ').toLowerCase();
   function leaseFilter() {
     const box = $('#v-lease'); if (!box) return;
@@ -1585,7 +1588,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
           <input class="in" id="l-new" placeholder="Where is the new lease? e.g. Canal Walk" maxlength="80" aria-label="Location of the new lease" style="flex:1;min-width:200px">
           <button class="btn primary" type="submit">Add</button><button class="btn" type="button" id="l-addx">Cancel</button></form>
         ${rows.length ? `<div class="tw"><table class="t"><thead><tr><th>Location</th><th>Commencement</th><th>Expiry</th><th>Rent a month</th><th>Avg a month</th><th>Status</th><th>Agreement</th><th></th></tr></thead><tbody>
-          ${rows.map(r => `<tr data-l="${esc(r.id)}" data-hay="${esc(leaseHay(r))}"><td class="l"><b>${esc(r.loc)}</b> <button class="btn sm noprint" type="button" data-la="info" aria-expanded="${leaseOpen.has(r.id)}">${leaseOpen.has(r.id) ? 'Hide details' : r.details ? 'Details' : 'Add details'}</button><input class="noprint" data-f="notes" value="${esc(r.notes || '')}" placeholder="Notes" maxlength="300" style="${inStyle};display:block;margin-top:4px;width:100%"></td>
+          ${rows.map(r => `<tr data-l="${esc(r.id)}" data-hay="${esc(leaseHay(r))}"><td class="l"><b>${esc(r.loc)}</b><span class="fine noprint" style="display:block;margin:0">${esc(leaseFrom(r))}</span> <button class="btn sm noprint" type="button" data-la="info" aria-expanded="${leaseOpen.has(r.id)}">${leaseOpen.has(r.id) ? 'Hide details' : r.details ? 'Details' : 'Add details'}</button><input class="noprint" data-f="notes" value="${esc(r.notes || '')}" placeholder="Notes" maxlength="300" style="${inStyle};display:block;margin-top:4px;width:100%"></td>
             <td><input type="date" data-f="commencement" value="${esc(r.commencement || '')}" style="${inStyle}"></td>
             <td><input type="date" data-f="expiry" value="${esc(r.expiry || '')}" style="${inStyle}"></td>
             <td><input type="number" data-f="rentNow" value="${num(r.rentNow) ? esc(String(r.rentNow)) : ''}" min="0" step="0.01" placeholder="R" aria-label="Rent paid each month for ${esc(r.loc)}" title="What you pay for this lease each month now, excl VAT" style="${inStyle};width:120px"></td>
