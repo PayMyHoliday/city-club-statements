@@ -83,6 +83,18 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
 .last b { color: var(--ink); font-weight: 600; }
 .dot { position: absolute; top: 12px; right: 11px; width: 9px; height: 9px; border-radius: 50%; background: var(--orchid); box-shadow: 0 0 0 3px var(--orchid-soft); }
 .older { margin: 6px 0 0; width: 100%; }
+.fold { margin-left: 2px; border: 0; background: none; font-size: 14px; color: var(--muted); cursor: pointer; padding: 2px 6px; border-radius: 8px; }
+.fold:hover { background: var(--panel); color: var(--ink); }
+.range { display: flex; gap: 6px; padding: 0 0 10px; }
+.range .in { padding: 6px 10px; font-size: 13px; width: auto; flex: 1; min-width: 0; }
+.col.shut { min-height: 0; }
+.task.small { padding-top: 9px; padding-bottom: 9px; }
+.task.small .t { font-size: 13.5px; margin-bottom: 4px; }
+.tkw .task.small { padding-bottom: 44px; }
+.task.cx .t { text-decoration: line-through; color: var(--muted); }
+.chip.cxc { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
+.cxbox { border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin: 4px 0 6px; background: var(--panel2); }
+.cxbox p { margin: 0 0 8px; font-size: 13.5px; }
 /* Josh signs off a done task, or sends it back with what still needs doing */
 .tkw { position: relative; }
 .tkw .task { padding-bottom: 46px; }
@@ -287,7 +299,8 @@ table.t tbody tr:hover td { background: var(--panel2); }
   const stName = id => (STATUSES.find(s => s.id === id) || STATUSES[0]).name;
   const stColor = id => (STATUSES.find(s => s.id === id) || STATUSES[0]).c;
   const CATS = window.PA_CATEGORIES || ['Lease', 'Traffic fine', 'Property rates', 'Meeting', 'Payment', 'Municipal', 'Insurance', 'Other'];
-  const DONE_DAYS = 14;
+  // Done column: which period it shows (remembered per browser), and whether it is folded away
+  const DONE_RANGES = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 3 months'], ['365', 'Last 12 months'], ['all', 'All time'], ['date', 'Since a date…']];
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const PART = 900000;               // characters of a file per database part (a part must stay under 1 MB)
   const MAX_FILE = 10 * 1024 * 1024; // 10 MB per photo or PDF
@@ -305,7 +318,8 @@ table.t tbody tr:hover td { background: var(--panel2); }
 
   let me = { email: '', name: '', owner: false };
   let linkTask = new URLSearchParams(location.search).get('task') || '';
-  let tasks = [], open = null, tab = 'todo', showOld = false, unsub = null;
+  let tasks = [], open = null, tab = 'todo', unsub = null;
+  let doneRange = store.get('pa-done-range') || '7', doneFrom = store.get('pa-done-from') || '', doneShut = !!store.get('pa-done-shut');
   const SEEN = () => 'pa-seen-' + me.email;
   let seen = {};
 
@@ -325,7 +339,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
   const monthName = m => { const [y, mo] = m.split('-'); return new Date(+y, +mo - 1, 1).toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' }); };
   const pl = (n, w, many) => `${n} ${n === 1 ? w : many || w + 's'}`;
   const isPaid = t => num(t.amount) > 0 && !!t.paidOn;
-  const toPay = t => num(t.amount) > 0 && !t.paidOn;
+  const toPay = t => num(t.amount) > 0 && !t.paidOn && !cxOf(t);
   const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
   const dayDiff = iso => Math.round((new Date(iso + 'T00:00:00') - today()) / 864e5);
   function dueChip(t) {
@@ -368,7 +382,13 @@ table.t tbody tr:hover td { background: var(--panel2); }
   // signed off by Josh: only counts while the task is still the same Done (moved out and back means a new sign-off)
   const ackOf = t => t.status === 'done' && t.ack && t.ack.at && String(t.ack.at) >= String(t.doneAt || '') ? t.ack : null;
   const moreOf = t => t.status !== 'done' && t.more && t.more.at ? t.more : null;
-  const toSign = t => t.status === 'done' && !ackOf(t);
+  const cxOf = t => t.status === 'done' && t.cancelled && t.cancelled.at && String(t.cancelled.at) >= String(t.doneAt || '') ? t.cancelled : null;
+  const toSign = t => t.status === 'done' && !ackOf(t) && !cxOf(t);
+  function doneCutoff() {
+    if (doneRange === 'all') return '';
+    if (doneRange === 'date') return doneFrom ? new Date(doneFrom + 'T00:00:00').toISOString() : '';
+    const d = today(); d.setDate(d.getDate() - (Number(doneRange) || 7) + 1); return d.toISOString();
+  }
   function stamp() { return { updatedAt: new Date().toISOString(), updatedBy: me.email, updatedName: me.name }; }
 
   // ---------- sign in check (same sign-in as the landing page) ----------
@@ -527,11 +547,12 @@ table.t tbody tr:hover td { background: var(--panel2); }
     return isPaid(t) ? `<span class="chip pay">Paid ${esc(money0(a))}</span>` : `<span class="chip topay">${esc(money0(a))} to pay</span>`;
   }
   function card(t) {
-    const lw = lastWords(t);
-    return `<button class="task" type="button" draggable="true" data-id="${esc(t.id)}" style="--c:${stColor(t.status)}">
+    const lw = t.status === 'done' ? null : lastWords(t), cx = cxOf(t);
+    return `<button class="task${t.status === 'done' ? ' small' : ''}${cx ? ' cx' : ''}" type="button" draggable="true" data-id="${esc(t.id)}" style="--c:${cx ? 'var(--muted)' : stColor(t.status)}">
       ${isNew(t) ? '<span class="dot" title="New update"></span>' : ''}
       <p class="t">${esc(t.title)}</p>
       <div class="meta">${t.urgent && t.status !== 'done' ? '<span class="chip urg">Urgent</span>' : ''}<span class="chip cat">${esc(t.cat || 'Other')}</span>${dueChip(t)}${payChip(t)}${t.files ? `<span class="chip">${t.files} file${t.files === 1 ? '' : 's'}</span>` : ''}</div>
+      ${cx ? `<div class="meta" style="margin-top:6px"><span class="chip cxc">Cancelled by ${esc(first(cx.name))}</span></div>` : ''}
       ${ackOf(t) || moreOf(t) ? `<div class="meta" style="margin-top:6px">${ackOf(t) ? `<span class="chip ack">👍 ${esc(first(t.ack.name))} signed off</span>` : ''}${moreOf(t) ? `<span class="chip more">${esc(first(t.more.name))}: needs more</span>` : ''}</div>` : ''}
       ${lw ? `<p class="last"><b>${esc(lw.name)}:</b> ${esc(lw.text)} · ${esc(ago(lw.at))}</p>` : ''}
     </button>`;
@@ -547,24 +568,31 @@ table.t tbody tr:hover td { background: var(--panel2); }
     if (view !== 'board') return;
     drawForYou();
     const all = filtered();
-    const cutoff = new Date(Date.now() - DONE_DAYS * 864e5).toISOString();
+    const cutoff = doneCutoff();
     const by = {}; STATUSES.forEach(s => by[s.id] = []);
     all.forEach(t => (by[t.status] || by.todo).push(t));
     $('#tabs').innerHTML = STATUSES.map(s => `<button type="button" data-tab="${s.id}" aria-pressed="${tab === s.id}">${s.name} · ${by[s.id].length}</button>`).join('');
     $('#tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; draw(); } };
     $('#board').innerHTML = STATUSES.map(s => {
       let list = sortTasks(by[s.id], s.id), hidden = 0;
-      if (s.id === 'done' && !showOld) { const keep = list.filter(t => String(t.doneAt || t.updatedAt) >= cutoff); hidden = list.length - keep.length; list = keep; }
-      return `<section class="col ${tab === s.id ? 'show' : ''}" data-st="${s.id}" style="--c:${s.c}" aria-label="${s.name}">
-        <div class="colh"><i></i>${s.name}${s.id === 'done' && me.owner && !PREVIEW && by.done.some(toSign) ? `<em>${by.done.filter(toSign).length} to sign off</em>` : ''}<span>${by[s.id].length}</span></div>
-        <div class="list">${list.map(boardCard).join('') || `<p class="empty">${s.id === 'todo' ? 'Nothing waiting. ' : ''}No tasks here.</p>`}</div>
-        ${hidden ? `<button class="btn older" type="button" data-old="1">Show ${hidden} older</button>` : ''}
-        ${s.id === 'done' && showOld ? '<button class="btn older" type="button" data-old="0">Hide older</button>' : ''}
+      if (s.id === 'done' && cutoff) { const keep = list.filter(t => String(t.doneAt || t.updatedAt) >= cutoff); hidden = list.length - keep.length; list = keep; }
+      const isDone = s.id === 'done', shut = isDone && doneShut;
+      const signN = isDone && me.owner && !PREVIEW ? list.filter(toSign).length : 0;
+      return `<section class="col ${tab === s.id ? 'show' : ''}${shut ? ' shut' : ''}" data-st="${s.id}" style="--c:${s.c}" aria-label="${s.name}">
+        <div class="colh"><i></i>${s.name}${signN ? `<em>${signN} to sign off</em>` : ''}<span>${isDone ? list.length : by[s.id].length}</span>${isDone ? `<button class="fold" type="button" data-fold="1" aria-expanded="${!shut}" title="${shut ? 'Show' : 'Hide'} done tasks">${shut ? '▸' : '▾'}</button>` : ''}</div>
+        ${isDone ? `<div class="range noprint"><select class="in" id="d-range" aria-label="Done in">${DONE_RANGES.map(([v, n]) => `<option value="${v}" ${v === doneRange ? 'selected' : ''}>${n}</option>`).join('')}</select>${doneRange === 'date' ? `<input class="in" type="date" id="d-from" aria-label="Done since" value="${esc(doneFrom)}" max="${isoDay(new Date())}">` : ''}</div>` : ''}
+        ${shut ? `<button class="btn older" type="button" data-fold="1">Show ${pl(list.length, 'done task')}</button>`
+          : `<div class="list">${list.map(boardCard).join('') || `<p class="empty">${s.id === 'todo' ? 'Nothing waiting. ' : isDone && hidden ? 'Nothing finished in this period. ' : ''}No tasks here.</p>`}</div>
+        ${hidden ? `<p class="empty" style="padding:8px 6px 0">${pl(hidden, 'older task')} not shown. Pick a longer period above.</p>` : ''}`}
       </section>`;
     }).join('');
     const board = $('#board');
+    board.onchange = e => {
+      if (e.target.id === 'd-range') { doneRange = e.target.value; if (doneRange === 'date' && !doneFrom) { const d = today(); d.setDate(d.getDate() - 30); doneFrom = isoDay(d); } store.set('pa-done-range', doneRange); store.set('pa-done-from', doneFrom); draw(); }
+      if (e.target.id === 'd-from') { doneFrom = e.target.value; store.set('pa-done-from', doneFrom); draw(); }
+    };
     board.onclick = e => {
-      const o = e.target.closest('[data-old]'); if (o) { showOld = o.dataset.old === '1'; draw(); return; }
+      const o = e.target.closest('[data-fold]'); if (o) { doneShut = !doneShut; store.set('pa-done-shut', doneShut); draw(); return; }
       const k = e.target.closest('[data-ack]'); if (k) { const t = tasks.find(x => x.id === k.dataset.ack); if (t) { k.disabled = true; signOff(t, true); } return; }
       const m = e.target.closest('[data-more]'); if (m) { moreFor = m.dataset.more; openDrawer(m.dataset.more); return; }
       const c = e.target.closest('.task'); if (c) openDrawer(c.dataset.id);
@@ -607,6 +635,21 @@ table.t tbody tr:hover td { background: var(--panel2); }
       `It is back under ${stName(st)}. Open it here: https://cityclubops.co.za/pa/`]);
   }
 
+  // ---------- Josh cancels a task: everyone on it gets an email (PA, whoever added it, CC) ----------
+  // the creator goes in To only when the outbox rule allows it (the task's createdBy); Josh himself is never emailed
+  const cxExtra = t => { const c = low(t.createdBy || ''); return c && c !== low(NOTIFY.email || '') && !PA_BOSS.includes(c) && c !== me.email && !ccOf(t).includes(c) ? [c] : []; };
+  const cxWho = t => [NOTIFY.name || 'Your PA', ...cxExtra(t).map(e => t.createdName || e), ...ccOf(t)];
+  async function cancelTask(t, reason) {
+    const now = new Date().toISOString();
+    await col.doc(t.id).update({ status: 'done', doneAt: now, ack: null, cancelled: { at: now, by: me.email, name: me.name, reason },
+      updates: firebase.firestore.FieldValue.arrayUnion(entry(reason, { kind: 'cancel' })), ...stamp() });
+    markSeen({ id: t.id, updatedAt: now });
+    const who = me.name || 'Josh';
+    const got = await mailPA(t.id, `Cancelled: ${t.title}`, [`Hi ${NOTIFY.name || ''},`.replace(' ,', ','), '', `${who} cancelled a task on Josh's Desk, so no more work is needed on it:`, '', t.title,
+      ...(reason ? ['', 'Reason: ' + reason] : []), '', 'https://cityclubops.co.za/pa/'].join('\n'), ccOf(t), cxExtra(t));
+    return got ? `${cxWho(t).join(', ')} ${cxWho(t).length === 1 ? 'gets' : 'get'} an email (within 5 minutes).` : '';
+  }
+
   // ---------- task drawer ----------
   function openDrawer(id) {
     open = id;
@@ -634,6 +677,8 @@ table.t tbody tr:hover td { background: var(--panel2); }
     if (u.kind === 'ack') return `<li class="sys">👍 ${esc(u.name)} signed it off · ${esc(ago(u.at))}</li>`;
     if (u.kind === 'unack') return `<li class="sys">${esc(u.name)} removed the sign-off · ${esc(ago(u.at))}</li>`;
     if (u.more) return `<li class="more"><div class="by"><b>${esc(u.name)}</b> · <em>Needs more</em> · ${esc(ago(u.at))}</div><div class="tx">${linkify(u.text)}</div></li>`;
+    if (u.kind === 'cancel') return `<li class="sys">${esc(u.name)} cancelled the task${u.text ? ': ' + linkify(u.text) : ''} · ${esc(ago(u.at))}</li>`;
+    if (u.kind === 'restore') return `<li class="sys">${esc(u.name)} restored the task · ${esc(ago(u.at))}</li>`;
     if (u.kind === 'edit') return `<li class="sys">${esc(u.name)} edited the task · ${esc(ago(u.at))}</li>`;
     return `<li><div class="by"><b>${esc(u.name)}</b> · ${esc(ago(u.at))}</div><div class="tx">${linkify(u.text)}</div></li>`;
   }
@@ -702,7 +747,8 @@ table.t tbody tr:hover td { background: var(--panel2); }
           <div style="grid-column:1/-1"><label class="lab" for="p-ref">Payment reference</label><input class="in" id="p-ref" maxlength="80" value="${esc(t.payRef || '')}"></div>
         </div>
         <div class="row" style="margin-top:8px"><button class="btn" type="button" id="p-save">Save payment</button>${toPay(t) ? '<button class="btn" type="button" id="p-today">Paid today</button>' : ''}<span class="err" id="p-err" role="alert"></span></div>
-        ${t.status === 'done' && (ackOf(t) || (me.owner && !PREVIEW)) ? `<span class="lab">Sign off</span>
+        ${cxOf(t) ? `<div class="cxbox"><p><b>Cancelled</b> by ${esc(t.cancelled.name || 'Josh')} ${esc(ago(t.cancelled.at))}${t.cancelled.reason ? ': ' + linkify(t.cancelled.reason) : '.'}</p>${me.owner && !PREVIEW ? '<button class="btn" type="button" id="c-back">Restore the task</button>' : ''}</div>` : ''}
+        ${t.status === 'done' && !cxOf(t) && (ackOf(t) || (me.owner && !PREVIEW)) ? `<span class="lab">Sign off</span>
         <div class="signoff" id="d-sign">${ackOf(t)
           ? `<p>👍 <b>${esc(t.ack.name || 'Josh')}</b> signed this off ${esc(ago(t.ack.at))}.</p>${me.owner && !PREVIEW ? '<div class="row"><button class="btn" type="button" id="s-undo">Remove sign-off</button><button class="btn" type="button" id="s-more">Needs more…</button></div>' : ''}`
           : `<p>Happy with how this was done? Your thumbs up shows the team it is signed off. If something still needs adding, send it back with a note.</p><div class="row"><button class="btn ok" type="button" id="s-ok">👍 Looks good</button><button class="btn" type="button" id="s-more">Needs more…</button></div>`}
@@ -712,6 +758,10 @@ table.t tbody tr:hover td { background: var(--panel2); }
             <p class="err" id="s-err" role="alert"></p></form>` : ''}</div>` : ''}
         <span class="lab">Status</span>
         <div class="seg" id="d-st">${STATUSES.map(s => `<button type="button" data-st="${s.id}" style="--c:${s.c}" aria-pressed="${t.status === s.id}">${s.name}</button>`).join('')}</div>
+        ${me.owner && !PREVIEW && !cxOf(t) ? `<div class="row" style="margin-top:8px"><button class="btn" type="button" id="c-open">Cancel task…</button></div>
+        <form class="cxbox hidden" id="c-form"><label class="lab" for="c-why" style="margin-top:0">Why is it cancelled? (optional)</label><textarea class="in" id="c-why" maxlength="1000" rows="2" placeholder="e.g. Sorted it myself"></textarea>
+          <p style="margin:8px 0">${esc(cxWho(t).join(', '))} will get an email that it is cancelled.</p>
+          <div class="row"><button class="btn primary" type="submit" id="c-go">Cancel task and tell them</button><button class="btn" type="button" id="c-keep">Keep the task</button></div><p class="err" id="c-err" role="alert"></p></form>` : ''}
         <span class="lab">Updates</span>
         <ul class="feed">${(t.updates || []).map(feedItem).join('')}</ul>
         <form class="say" id="d-form">
@@ -751,6 +801,20 @@ table.t tbody tr:hover td { background: var(--panel2); }
     $('#d-x').onclick = closeDrawer;
     if ($('#d-edit')) $('#d-edit').onclick = () => { editing = true; drawDrawer(t); };
     $('#d-st').onclick = e => { const b = e.target.closest('[data-st]'); if (b && b.dataset.st !== t.status) setStatus(t, b.dataset.st); };
+    if ($('#c-open')) {
+      $('#c-open').onclick = () => { $('#c-form').classList.remove('hidden'); $('#c-open').classList.add('hidden'); $('#c-why').focus(); };
+      $('#c-keep').onclick = () => { $('#c-form').classList.add('hidden'); $('#c-open').classList.remove('hidden'); };
+      $('#c-form').onsubmit = async e => {
+        e.preventDefault(); $('#c-go').disabled = true; $('#c-err').textContent = 'Cancelling…';
+        try { const m = await cancelTask(t, $('#c-why').value.trim()); closeDrawer(); payMsg = `Cancelled "${t.title.slice(0, 60)}".` + (m ? ' ' + m : ''); ['#p-msg', '#b-msg'].forEach(k => { const el = $(k); if (el) el.textContent = payMsg; }); }
+        catch (x) { if ($('#c-err')) { $('#c-err').textContent = 'Not saved: ' + (x.code || x.message); $('#c-go').disabled = false; } }
+      };
+    }
+    if ($('#c-back')) $('#c-back').onclick = async () => {
+      $('#c-back').disabled = true;
+      try { await col.doc(t.id).update({ status: 'todo', cancelled: null, updates: firebase.firestore.FieldValue.arrayUnion(entry('', { kind: 'restore' })), ...stamp() }); }
+      catch (x) { alert('Not saved: ' + (x.code || x.message)); }
+    };
     if ($('#s-form')) {
       const showMore = () => { $('#s-form').classList.remove('hidden'); $('#d-sign').scrollIntoView({ block: 'center' }); setTimeout(() => $('#s-text') && $('#s-text').focus({ preventScroll: true }), 50); };
       if ($('#s-ok')) $('#s-ok').onclick = () => { $('#s-ok').disabled = true; signOff(t, true); };
@@ -1011,12 +1075,12 @@ table.t tbody tr:hover td { background: var(--panel2); }
   // ---------- tell the PA about a new task (email via the mailer outbox, WhatsApp via pa-notify) ----------
   const NOTIFY = window.PA_NOTIFY || {};
   // one email to the PA through the mailer outbox (only to her address, see the outbox rule)
-  function mailPA(taskId, subject, body, cc) {
+  function mailPA(taskId, subject, body, cc, alsoTo) {
     const to = low(NOTIFY.email || '');
     if (!to || to === me.email || PREVIEW) return Promise.resolve('');
     const now = new Date().toISOString();
     return db.collection('outbox').add({
-      kind: 'pa', taskId, to: [to], sendAs: low(NOTIFY.from || ''), fromName: NOTIFY.fromName || "Josh's Desk", subject: String(subject).slice(0, 180),
+      kind: 'pa', taskId, to: [to, ...(alsoTo || [])], sendAs: low(NOTIFY.from || ''), fromName: NOTIFY.fromName || "Josh's Desk", subject: String(subject).slice(0, 180),
       cc: cc || [], body, filename: '', pdf: '', sendAt: now, status: 'queued', at: now, by: me.email
     }).then(() => 'email', () => '');
   }
@@ -1514,7 +1578,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
     const m = recapMonth, [y, mo] = m.split('-').map(Number);
     const start = new Date(y, mo - 1, 1), end = new Date(y, mo, 1);
     const inMonth = iso => { if (!iso) return false; const d = new Date(iso); return d >= start && d < end; };
-    const done = tasks.filter(t => t.status === 'done' && inMonth(t.doneAt));
+    const done = tasks.filter(t => t.status === 'done' && !cxOf(t) && inMonth(t.doneAt));
     const added = tasks.filter(t => inMonth(t.createdAt));
     const openEnd = tasks.filter(t => t.createdAt && new Date(t.createdAt) < end && !(t.status === 'done' && t.doneAt && new Date(t.doneAt) < end));
     const lateEnd = openEnd.filter(t => t.due && new Date(t.due + 'T00:00:00') < (end < new Date() ? end : today()));
