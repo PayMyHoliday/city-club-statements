@@ -60,7 +60,8 @@ window.PA_OWNER_EMAILS = ['josh@thehappyhomeza.com', 'josh@boasouthafrica.com'];
 // The address must match the outbox rule in the Firestore rules.
 // from: the emails come from this address (sent by the copy of the mailer script in that Google account).
 // Emails on again (Joshua, 2026-12-05): new tasks and tasks Josh sends back email Faaria. Set email to '' to switch them off.
-window.PA_NOTIFY = { name: 'Faaria', pa: 'faaria@boasouthafrica.com', email: 'faaria@boasouthafrica.com', from: 'josh@boasouthafrica.com', fromName: 'Josh du Preez' };
+// boss: gets an email (from the accounts@ mailer, "Josh's Desk") whenever someone else marks a task Done. Must match the outbox rule.
+window.PA_NOTIFY = { name: 'Faaria', pa: 'faaria@boasouthafrica.com', email: 'faaria@boasouthafrica.com', boss: 'josh@thehappyhomeza.com', from: 'josh@boasouthafrica.com', fromName: 'Josh du Preez' };
 // The task types in the Type list.
 window.PA_CATEGORIES = ['Lease', 'Traffic fine', 'Property rates', 'Meeting', 'Payment', 'Municipal', 'Insurance', 'For Josh', 'Other'];
 // Claude on the PA board: reads invoice photos and PDFs and answers questions about a task.

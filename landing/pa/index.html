@@ -304,6 +304,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
   const SPARK = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z"/></svg>';
 
   let me = { email: '', name: '', owner: false };
+  let linkTask = new URLSearchParams(location.search).get('task') || '';
   let tasks = [], open = null, tab = 'todo', showOld = false, unsub = null;
   const SEEN = () => 'pa-seen-' + me.email;
   let seen = {};
@@ -398,6 +399,8 @@ table.t tbody tr:hover td { background: var(--panel2); }
     unsub = col.onSnapshot(snap => {
       tasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       render();
+      // a link from an email (?task=<id>) opens that task once
+      if (linkTask) { const id = linkTask; linkTask = ''; try { history.replaceState(null, '', location.pathname + location.hash); } catch (x) { /* fine */ } if (tasks.some(x => x.id === id)) openDrawer(id); }
       if (open) { const t = tasks.find(x => x.id === open); if (t) { drawDrawer(t); markSeen(t); } else closeDrawer(); }
     }, err => {
       $('#board').innerHTML = `<p class="loading">Could not load the tasks (${esc(err.code || 'error')}). The database rules may not be published yet.</p>`;
@@ -563,7 +566,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
   async function setStatus(t, st) {
     const ch = { status: st, updates: firebase.firestore.FieldValue.arrayUnion(entry('', { kind: 'status', status: st })), ...stamp() };
     if (st === 'done') { ch.doneAt = new Date().toISOString(); if (toPay(t)) ch.paidOn = isoDay(new Date()); }
-    try { await col.doc(t.id).update(ch); markSeen({ id: t.id, updatedAt: ch.updatedAt }); }
+    try { await col.doc(t.id).update(ch); markSeen({ id: t.id, updatedAt: ch.updatedAt }); if (st === 'done') tellBoss(t, ''); }
     catch (x) { alert('Not saved: ' + (x.code || x.message)); }
   }
 
@@ -751,7 +754,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
       if (done) { adds.push(entry('', { kind: 'status', status: 'done', at: new Date(Date.now() + 1).toISOString() })); ch.status = 'done'; ch.doneAt = ch.updatedAt; if (toPay(t)) ch.paidOn = isoDay(new Date()); }
       ch.updates = firebase.firestore.FieldValue.arrayUnion(...adds);
       $('#d-post').disabled = true;
-      try { $('#d-say').value = ''; await col.doc(t.id).update(ch); markSeen({ id: t.id, updatedAt: ch.updatedAt }); }
+      try { $('#d-say').value = ''; await col.doc(t.id).update(ch); markSeen({ id: t.id, updatedAt: ch.updatedAt }); if (done) tellBoss(t, text); }
       catch (x) { $('#d-say').value = text; $('#d-err').textContent = 'Not saved: ' + (x.code || x.message); }
       if ($('#d-post')) $('#d-post').disabled = false;
     }
@@ -994,6 +997,23 @@ table.t tbody tr:hover td { background: var(--panel2); }
       kind: 'pa', taskId, to: [to], sendAs: low(NOTIFY.from || ''), fromName: NOTIFY.fromName || "Josh's Desk", subject: String(subject).slice(0, 180),
       body, filename: '', pdf: '', sendAt: now, status: 'queued', at: now, by: me.email
     }).then(() => 'email', () => '');
+  }
+  // Josh gets an email from the site (sent by the accounts@ mailer) when someone else marks a task Done
+  function tellBoss(t, note) {
+    const to = low(NOTIFY.boss || '');
+    if (!to || me.owner || PREVIEW || to === me.email) return;
+    const who = me.name || 'Your PA', now = new Date().toISOString();
+    const lw = note || (lastWords(t) || {}).text || '';
+    const body = [
+      `${who} marked a task as Done on Josh's Desk:`, '', t.title,
+      ...[num(t.amount) ? `Paid: ${money(t.amount)}${t.payee ? ' to ' + t.payee : ''}` : '', t.files ? `${t.files} file${t.files === 1 ? '' : 's'} attached` : ''].filter(Boolean),
+      ...(lw ? ['', `${note ? 'Note' : 'Last update'}: ${lw}`] : []),
+      '', `Give it a thumbs up or send it back: https://cityclubops.co.za/pa/?task=${encodeURIComponent(t.id)}`
+    ].join('\n');
+    db.collection('outbox').add({
+      kind: 'padone', taskId: t.id, to: [to], sendAs: '', fromName: "Josh's Desk", subject: `Done: ${t.title}`.slice(0, 180),
+      body, filename: '', pdf: '', sendAt: now, status: 'queued', at: now, by: me.email
+    }).catch(() => {});
   }
   async function tellPA(taskId, subject, lines) {
     const hi = `Hi ${NOTIFY.name || ''},`.replace(' ,', ',');
