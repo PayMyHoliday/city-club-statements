@@ -1478,7 +1478,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
   let leaseQ = '', leaseAdd = false, leaseImp = null;
   const leaseOpen = new Set();
   const normName = s => String(s || '').normalize('NFC').trim().toLowerCase();
-  const leaseHay = l => [l.loc, l.notes, l.details, l.fileName, ...leaseDocs(l).map(d => d.name), l.commencement, l.expiry, l.avgMonth ? money0(l.avgMonth) : ''].join(' ').toLowerCase();
+  const leaseHay = l => [l.loc, l.notes, l.details, l.fileName, ...leaseDocs(l).map(d => d.name), l.commencement, l.expiry, l.avgMonth ? money0(l.avgMonth) : '', l.rentNow ? money0(l.rentNow) : ''].join(' ').toLowerCase();
   function leaseFilter() {
     const box = $('#v-lease'); if (!box) return;
     const words = leaseQ.toLowerCase().split(/\s+/).filter(Boolean);
@@ -1562,12 +1562,14 @@ table.t tbody tr:hover td { background: var(--panel2); }
     const order = { expired: 0, urgent: 1, warn: 2, ok: 3, none: 4 };
     rows.sort((a, b) => order[a.st.code] - order[b.st.code] || String(a.expiry || '9999').localeCompare(String(b.expiry || '9999')) || String(a.loc).localeCompare(String(b.loc)));
     const n = c => rows.filter(r => r.st.code === c).length;
-    const live = rows.filter(r => r.st.code !== 'expired' && num(r.avgMonth) > 0);
-    const rent = live.reduce((a, r) => a + num(r.avgMonth), 0);
+    const cur = rows.filter(r => r.st.code !== 'expired');
+    const live = cur.filter(r => num(r.avgMonth) > 0), rent = live.reduce((a, r) => a + num(r.avgMonth), 0);
+    const paying = cur.filter(r => num(r.rentNow) > 0), out = paying.reduce((a, r) => a + num(r.rentNow), 0);
     box.innerHTML = `${boaCard()}${impPanel()}
       <div class="cards">
         <div class="stat"><p class="k">Leases tracked</p><p class="v">${rows.length}</p><p class="s">${pl(rows.reduce((a, r) => a + (r.fileParts ? 1 : 0) + leaseDocs(r).length, 0), 'agreement')} attached</p></div>
-        <div class="stat"><p class="k">Rent a month (average)</p><p class="v">${esc(money0(rent))}</p><p class="s">${pl(live.length, 'current lease')}, excl VAT</p></div>
+        <div class="stat"><p class="k">Rent paid out each month</p><p class="v">${esc(money0(out))}</p><p class="s">${paying.length ? `${paying.length} of ${pl(cur.length, 'current lease')}, excl VAT` : 'type each lease\'s rent in the Rent a month column'}</p></div>
+        <div class="stat"><p class="k">Average over the leases</p><p class="v">${esc(money0(rent))}</p><p class="s">${live.length ? `${pl(live.length, 'current lease')}, incl. escalations` : 'fill in Avg a month to see this'}</p></div>
         <div class="stat"><p class="k">Expiring within 6 months</p><p class="v" style="color:${n('urgent') + n('expired') ? 'var(--err)' : 'inherit'}">${n('urgent')}</p><p class="s">${n('expired') ? `<b style="color:var(--err)">${n('expired')} already expired</b>` : 'none expired'}</p></div>
         <div class="stat"><p class="k">Expiring within 12 months</p><p class="v" style="color:${n('warn') ? '#95600a' : 'inherit'}">${n('warn')}</p><p class="s">6 to 12 months left</p></div>
       </div>
@@ -1582,10 +1584,11 @@ table.t tbody tr:hover td { background: var(--panel2); }
         <form class="row noprint ${leaseAdd ? '' : 'hidden'}" id="l-addf" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
           <input class="in" id="l-new" placeholder="Where is the new lease? e.g. Canal Walk" maxlength="80" aria-label="Location of the new lease" style="flex:1;min-width:200px">
           <button class="btn primary" type="submit">Add</button><button class="btn" type="button" id="l-addx">Cancel</button></form>
-        ${rows.length ? `<div class="tw"><table class="t"><thead><tr><th>Location</th><th>Commencement</th><th>Expiry</th><th>Avg a month</th><th>Status</th><th>Agreement</th><th></th></tr></thead><tbody>
+        ${rows.length ? `<div class="tw"><table class="t"><thead><tr><th>Location</th><th>Commencement</th><th>Expiry</th><th>Rent a month</th><th>Avg a month</th><th>Status</th><th>Agreement</th><th></th></tr></thead><tbody>
           ${rows.map(r => `<tr data-l="${esc(r.id)}" data-hay="${esc(leaseHay(r))}"><td class="l"><b>${esc(r.loc)}</b> <button class="btn sm noprint" type="button" data-la="info" aria-expanded="${leaseOpen.has(r.id)}">${leaseOpen.has(r.id) ? 'Hide details' : r.details ? 'Details' : 'Add details'}</button><input class="noprint" data-f="notes" value="${esc(r.notes || '')}" placeholder="Notes" maxlength="300" style="${inStyle};display:block;margin-top:4px;width:100%"></td>
             <td><input type="date" data-f="commencement" value="${esc(r.commencement || '')}" style="${inStyle}"></td>
             <td><input type="date" data-f="expiry" value="${esc(r.expiry || '')}" style="${inStyle}"></td>
+            <td><input type="number" data-f="rentNow" value="${num(r.rentNow) ? esc(String(r.rentNow)) : ''}" min="0" step="0.01" placeholder="R" aria-label="Rent paid each month for ${esc(r.loc)}" title="What you pay for this lease each month now, excl VAT" style="${inStyle};width:120px"></td>
             <td><input type="number" data-f="avgMonth" value="${num(r.avgMonth) ? esc(String(r.avgMonth)) : ''}" min="0" step="0.01" placeholder="R" aria-label="Average rent a month for ${esc(r.loc)}" title="Average rent a month over the whole lease, excl VAT" style="${inStyle};width:120px"></td>
             <td><span class="chip ${r.st.cls}">${esc(r.st.label)}</span></td>
             <td>${r.fileParts ? `<button class="btn sm" type="button" data-la="open" title="${esc(r.fileName || '')}">Open PDF</button> ` : ''}<label class="btn sm attach noprint">${r.fileParts ? 'Replace' : 'Upload PDF'}<input type="file" accept="application/pdf,image/*" data-la="file"></label>
@@ -1593,7 +1596,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
               ${r.fileParts && leaseDocs(r).length ? `<span class="fine" style="display:block;margin:4px 0 0">${esc(r.fileName || 'Main agreement')}</span>` : ''}
               ${leaseDocs(r).map(d => `<span style="display:flex;gap:4px;align-items:center;margin-top:4px"><button class="btn sm" type="button" data-la="opend" data-k="${esc(d.key)}" style="text-align:left;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(d.name)}">${esc(d.name)}</button><button class="btn sm danger noprint" type="button" data-la="deld" data-k="${esc(d.key)}" aria-label="Remove ${esc(d.name)}">×</button></span>`).join('')}</td>
             <td><button class="btn sm danger noprint" type="button" data-la="del" aria-label="Remove ${esc(r.loc)}">×</button></td></tr>
-            <tr data-ld="${esc(r.id)}" ${leaseOpen.has(r.id) ? '' : 'hidden'}><td colspan="7"><label class="lab" for="ld-${esc(r.id)}" style="margin-top:0">Details: landlord, shop, rent and escalation, deposit, renewal</label>
+            <tr data-ld="${esc(r.id)}" ${leaseOpen.has(r.id) ? '' : 'hidden'}><td colspan="8"><label class="lab" for="ld-${esc(r.id)}" style="margin-top:0">Details: landlord, shop, rent and escalation, deposit, renewal</label>
               <textarea class="in" id="ld-${esc(r.id)}" data-f="details" data-for="${esc(r.id)}" rows="${Math.min(12, Math.max(4, String(r.details || '').split('\n').length + 1))}" maxlength="4000" style="width:100%">${esc(r.details || '')}</textarea></td></tr>`).join('')}
           </tbody></table></div><p class="empty" id="l-none" hidden>No lease matches that search.</p>` : '<p class="empty">No leases yet. Copy them from BOA reports above, import them, or add one.</p>'}
       </div>`;
@@ -1601,7 +1604,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
     if (keep != null) { const q = $('#l-q'); q.focus(); try { q.setSelectionRange(keep, keep); } catch (x) {} }
     $('#boa-go').onclick = e => importBoa(e.target);
     $('#l-q').oninput = e => { leaseQ = e.target.value; leaseFilter(); };
-    $('#lcsv').onclick = () => download('Leases.csv', [['Location', 'Commencement', 'Expiry', 'Average a month (excl VAT)', 'Status', 'Notes', 'Agreement', 'Details'], ...rows.map(r => [r.loc, r.commencement || '', r.expiry || '', num(r.avgMonth) ? r.avgMonth : '', r.st.label, r.notes || '', [r.fileParts ? r.fileName || 'yes' : '', ...leaseDocs(r).map(d => d.name)].filter(Boolean).join('; '), r.details || ''])]);
+    $('#lcsv').onclick = () => download('Leases.csv', [['Location', 'Commencement', 'Expiry', 'Rent a month now (excl VAT)', 'Average a month (excl VAT)', 'Status', 'Notes', 'Agreement', 'Details'], ...rows.map(r => [r.loc, r.commencement || '', r.expiry || '', num(r.rentNow) ? r.rentNow : '', num(r.avgMonth) ? r.avgMonth : '', r.st.label, r.notes || '', [r.fileParts ? r.fileName || 'yes' : '', ...leaseDocs(r).map(d => d.name)].filter(Boolean).join('; '), r.details || ''])]);
     $('#l-addb').onclick = () => { leaseAdd = true; $('#l-addf').classList.remove('hidden'); $('#l-new').focus(); };
     $('#l-addx').onclick = () => { leaseAdd = false; $('#l-addf').classList.add('hidden'); };
     $('#l-impb').onclick = () => { if (!leaseImp) leaseImp = { list: [], files: [], msg: '' }; drawLeases(); $('#l-imp').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
@@ -1635,7 +1638,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
       const tr = t.closest('[data-l]') || (t.dataset.for && box.querySelector(`tr[data-l="${CSS.escape(t.dataset.for)}"]`)); if (!tr) return;
       const l = rows.find(r => r.id === tr.dataset.l);
       try {
-        if (t.dataset.f) await lcol.doc(l.id).update({ [t.dataset.f]: t.dataset.f === 'avgMonth' ? numOr0(t.value) : t.value.trim(), by: me.email, at: new Date().toISOString() });
+        if (t.dataset.f) await lcol.doc(l.id).update({ [t.dataset.f]: (t.dataset.f === 'avgMonth' || t.dataset.f === 'rentNow') ? numOr0(t.value) : t.value.trim(), by: me.email, at: new Date().toISOString() });
         if (t.dataset.la === 'more' && t.files[0]) { t.closest('label').firstChild.textContent = 'Uploading…'; await addLeaseDoc(l, t.files[0], t.files[0].name); }
         if (t.dataset.la === 'file' && t.files[0]) { t.closest('label').firstChild.textContent = 'Uploading…'; await saveLeaseFile(l.id, t.files[0], t.files[0].name); }
       } catch (x) { alert('Not saved: ' + (x.code || x.message)); }
