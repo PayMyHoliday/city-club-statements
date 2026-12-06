@@ -1426,6 +1426,36 @@ table.t tbody tr:hover td { background: var(--panel2); }
     } catch (x) { say('Could not copy from BOA reports: ' + (x.code || x.message)); }
     btn.disabled = false;
   }
+  // undo an import: remove the leases it added, then put back dates and notes it blanked on the leases copied from BOA reports
+  async function undoImport(btn) {
+    const added = (leaseRows || []).filter(l => l.from === 'import');
+    if (!confirm(`Remove the ${pl(added.length, 'lease')} added by the import, and put back the dates and notes from BOA reports where they were cleared?`)) return;
+    btn.disabled = true;
+    const say = m => { boaMsg = m; const el = $('#boa-msg'); if (el) el.textContent = m; };
+    let gone = 0;
+    try {
+      for (const l of added) {
+        say(`Removing ${l.loc}…`);
+        for (let i = 0; i < (l.fileParts || 0); i++) await lcol.doc(l.id).collection('parts').doc(String(i)).delete();
+        for (const d of leaseDocs(l)) for (let i = 0; i < d.parts; i++) await lcol.doc(l.id).collection('parts').doc(d.key + '_' + i).delete();
+        await lcol.doc(l.id).delete(); gone++;
+      }
+      say('Reading BOA reports to put the dates back…');
+      const app = firebase.apps.find(a => a.name === 'boa') || firebase.initializeApp(BOA_CONFIG, 'boa');
+      if (!app.auth().currentUser) await app.auth().signInAnonymously();
+      const snap = await app.firestore().collection('boa_dashboard').doc('master').get();
+      const L = ((snap.exists && snap.data()) || {}).leases || {};
+      let fixed = 0;
+      for (const loc of Object.keys(L)) {
+        const b = L[loc] || {}, cur = (leaseRows || []).find(x => x.id === 'l_' + slug(loc)); if (!cur) continue;
+        const put = {};
+        for (const k of ['commencement', 'expiry', 'notes']) if (!cur[k] && b[k]) put[k] = b[k];
+        if (Object.keys(put).length) { await lcol.doc(cur.id).update({ ...put, by: me.email, at: new Date().toISOString() }); fixed++; }
+      }
+      say(`Removed ${pl(added.length, 'lease')} added by the import${fixed ? ` and put back the dates on ${pl(fixed, 'lease')}` : ''}.`);
+    } catch (x) { say(`${gone ? `Removed ${pl(gone, 'lease')} added by the import, but` : 'Could not finish the undo:'} could not read BOA reports to put the dates back (${x.code || x.message}). Type them in, or use Copy from BOA reports again.`); }
+    btn.disabled = false;
+  }
   async function saveLeaseFile(id, blob, name) {
     if (blob.size > 15 * 1024 * 1024) throw new Error('it is over 15 MB');
     const data = await b64(blob), n = Math.max(1, Math.ceil(data.length / PART));
@@ -1460,6 +1490,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
   function boaCard() {
     return `<div class="box noprint"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
       <span class="fine" style="margin:0" id="boa-msg">${esc(boaMsg || (boaMeta ? `Copied from BOA reports ${ago(boaMeta.at)}. It now lives here, so changes are made on this page.` : 'Nothing copied yet. Copy your leases, properties, account numbers, valuations and lease PDFs from BOA reports in one go.'))}</span>
+      ${(leaseRows || []).some(l => l.from === 'import') ? `<button class="btn primary" type="button" id="undo-imp">Undo the import (${(leaseRows || []).filter(l => l.from === 'import').length})</button>` : ''}
       <button class="btn ${boaMeta ? '' : 'primary'}" type="button" id="boa-go">${boaMeta ? 'Copy from BOA reports again' : 'Copy from BOA reports'}</button></div></div>`;
   }
 
@@ -1606,6 +1637,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
     leaseFilter();
     if (keep != null) { const q = $('#l-q'); q.focus(); try { q.setSelectionRange(keep, keep); } catch (x) {} }
     $('#boa-go').onclick = e => importBoa(e.target);
+    if ($('#undo-imp')) $('#undo-imp').onclick = e => undoImport(e.target);
     $('#l-q').oninput = e => { leaseQ = e.target.value; leaseFilter(); };
     $('#lcsv').onclick = () => download('Leases.csv', [['Location', 'Commencement', 'Expiry', 'Rent a month now (excl VAT)', 'Average a month (excl VAT)', 'Status', 'Notes', 'Agreement', 'Details'], ...rows.map(r => [r.loc, r.commencement || '', r.expiry || '', num(r.rentNow) ? r.rentNow : '', num(r.avgMonth) ? r.avgMonth : '', r.st.label, r.notes || '', [r.fileParts ? r.fileName || 'yes' : '', ...leaseDocs(r).map(d => d.name)].filter(Boolean).join('; '), r.details || ''])]);
     $('#l-addb').onclick = () => { leaseAdd = true; $('#l-addf').classList.remove('hidden'); $('#l-new').focus(); };
