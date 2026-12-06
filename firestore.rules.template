@@ -112,8 +112,13 @@ service cloud.firestore {
       function ccOk() {
         return request.resource.data.get('cc', []) == get(/databases/$(database)/documents/patasks/$(request.resource.data.taskId)).data.get('cc', []);
       }
+      // a cancelled-task email may also go to whoever added the task
+      function paTo() {
+        return request.resource.data.to == ['faaria@boasouthafrica.com']
+          || request.resource.data.to == ['faaria@boasouthafrica.com', get(/databases/$(database)/documents/patasks/$(request.resource.data.taskId)).data.createdBy];
+      }
       allow create: if paTeam() && request.resource.data.kind == 'pa' && request.resource.data.status == 'queued'
-        && request.resource.data.to == ['faaria@boasouthafrica.com'] && request.resource.data.pdf == '' && ccOk()
+        && paTo() && request.resource.data.pdf == '' && ccOk()
         || paTeam() && request.resource.data.kind == 'padone' && request.resource.data.status == 'queued'
         && request.resource.data.to == ['josh@thehappyhomeza.com'] && request.resource.data.pdf == '' && request.resource.data.sendAs == '' && ccOk();
     }
