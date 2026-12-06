@@ -88,6 +88,12 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
 .range { display: flex; gap: 6px; padding: 0 0 10px; }
 .range .in { padding: 6px 10px; font-size: 13px; width: auto; flex: 1; min-width: 0; }
 .col.shut { min-height: 0; }
+.mails ul { list-style: none; margin: 4px 0 12px; padding: 0; display: grid; gap: 6px; }
+.mails li { font-size: 13px; padding: 8px 10px; border-radius: 12px; background: var(--panel2); border-left: 4px solid var(--doing); }
+.mails li.ok { border-left-color: var(--done); }
+.mails li.bad { border-left-color: var(--todo); }
+.mails li span { color: var(--muted); }
+.mails li.bad span { color: var(--todo); }
 .task.small { padding-top: 9px; padding-bottom: 9px; }
 .task.small .t { font-size: 13.5px; margin-bottom: 4px; }
 .tkw .task.small { padding-bottom: 44px; }
@@ -662,6 +668,31 @@ table.t tbody tr:hover td { background: var(--panel2); }
     return got ? `${cxWho(t).join(', ')} ${cxWho(t).length === 1 ? 'gets' : 'get'} an email (within 5 minutes).` : '';
   }
 
+  // ---------- which emails went out for a task (the mailer outbox), so nobody has to guess ----------
+  const MAIL_WAIT = 12; // minutes: the mailers run every 5, so longer than this means one isn't running
+  function mailLine(m) {
+    const who = `${m.kind === 'padone' ? 'Josh' : (m.to || []).map(e => e === low(NOTIFY.email || '') ? (NOTIFY.name || e) : e).join(', ')}${(m.cc || []).length ? ` + ${pl(m.cc.length, 'person', 'people')} in CC` : ''}`;
+    const when = x => x ? new Date(x).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    const mins = Math.round((Date.now() - new Date(m.at || m.sendAt || Date.now())) / 60000);
+    const box = m.sendAs || 'accounts@thehappyhomeza.com';
+    let st, cls = '';
+    if (m.status === 'sent') { st = `Sent ${when(m.sentAt)}`; cls = 'ok'; }
+    else if (m.status === 'failed') { st = `Not sent: ${m.error || 'the mailer could not send it'}`; cls = 'bad'; }
+    else if (m.status === 'cancelled') st = 'Cancelled';
+    else if (mins > MAIL_WAIT) { st = `Still waiting after ${mins} minutes. The mailer in ${box} isn't sending: open its Apps Script and run setup() again.`; cls = 'bad'; }
+    else { st = `Waiting to be sent (the mailer sends every 5 minutes, queued ${when(m.at)})`; }
+    return `<li class="${cls}" title="${esc([...(m.to || []), ...(m.cc || [])].join(', '))}"><b>${esc(m.subject || 'Email')}</b> to ${esc(who)}<br><span>${esc(st)}</span></li>`;
+  }
+  function loadMails(t) {
+    if (PREVIEW) return;
+    db.collection('outbox').where('taskId', '==', t.id).where('kind', 'in', ['pa', 'padone']).get().then(q => {
+      const el = $('#d-mails'); if (!el || open !== t.id) return;
+      const list = q.docs.map(d => d.data()).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      if (!list.length) { el.hidden = true; return; }
+      el.innerHTML = `<span class="lab">Emails</span><ul>${list.map(mailLine).join('')}</ul>`; el.hidden = false;
+    }, () => {}); // older rules don't let the desk read the outbox: just leave it out
+  }
+
   // ---------- task drawer ----------
   function openDrawer(id) {
     open = id;
@@ -739,6 +770,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
       <div class="dh"><h2 id="d-title">${esc(t.title)}</h2><button class="btn x" type="button" id="d-x" aria-label="Close">×</button></div>
       <div class="db">
         <div class="meta">${t.urgent && t.status !== 'done' ? '<span class="chip urg">Urgent</span>' : ''}<span class="chip cat">${esc(t.cat || 'Other')}</span>${dueChip(t)}<span class="chip">Added by ${esc(t.createdName || '')} ${esc(ago(t.createdAt))}</span>${ccOf(t).length ? `<span class="chip" title="${esc(ccOf(t).join(', '))}">CC ${esc(ccOf(t).join(', '))}</span>` : ''}</div>
+        <div class="mails" id="d-mails" hidden></div>
         ${t.notes ? `<span class="lab">Details</span><p class="notes">${linkify(t.notes)}</p>` : ''}
         <span class="lab">Invoices and files</span>
         <div class="files" id="d-files"><p class="empty" style="padding:0">${t.files ? 'Loading files…' : 'No files yet.'}</p></div>
@@ -811,6 +843,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
     drawFiles(t);
     if (AI) wireAi(t, canEdit);
     $('#d-x').onclick = closeDrawer;
+    loadMails(t);
     if ($('#d-edit')) $('#d-edit').onclick = () => { editing = true; drawDrawer(t); };
     $('#d-st').onclick = e => { const b = e.target.closest('[data-st]'); if (b && b.dataset.st !== t.status) setStatus(t, b.dataset.st); };
     if ($('#c-open')) {
