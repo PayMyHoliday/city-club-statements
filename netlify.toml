@@ -4,3 +4,9 @@
   publish = "dist/netlify"
   # Skip rebuilding the statements site when only the landing page changed.
   ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ':!landing' ':!landing-src'"
+
+# The repo also holds the landing page, so this site's secret scan sees the same two public Firebase web keys
+# (statements project + BOA reports project). Joshua approved letting exactly these through (2026-12-03/04,
+# and again for this site on 2026-12-06). Without the BOA key here, statements-site builds failed the scan.
+[build.environment]
+  SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "AIzaSyBJFtalanOP2bxe4RPz9lGrAFKujINzOEE,AIzaSyAw9GjLvpzZLflc6MWpZrzEZJKPPmv1OgU"
