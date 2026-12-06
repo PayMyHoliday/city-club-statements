@@ -1461,54 +1461,170 @@ table.t tbody tr:hover td { background: var(--panel2); }
     return { code: 'ok', label: `${Math.round(d / 30)} months left`, cls: 'pay' };
   }
   const inStyle = 'padding:6px 8px;font-size:13px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font:inherit';
+  // search, open details and the import panel live outside drawLeases so a redraw (a save, a snapshot) keeps them
+  let leaseQ = '', leaseAdd = false, leaseImp = null;
+  const leaseOpen = new Set();
+  const normName = s => String(s || '').normalize('NFC').trim().toLowerCase();
+  const leaseHay = l => [l.loc, l.notes, l.details, l.fileName, l.commencement, l.expiry, l.avgMonth ? money0(l.avgMonth) : ''].join(' ').toLowerCase();
+  function leaseFilter() {
+    const box = $('#v-lease'); if (!box) return;
+    const words = leaseQ.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    box.querySelectorAll('tr[data-l]').forEach(tr => {
+      const ok = !words.length || words.every(w => tr.dataset.hay.includes(w));
+      tr.hidden = !ok; if (ok) shown++;
+      const d = box.querySelector(`tr[data-ld="${CSS.escape(tr.dataset.l)}"]`);
+      if (d) d.hidden = !ok || !leaseOpen.has(tr.dataset.l);
+    });
+    const none = $('#l-none'); if (none) none.hidden = !(words.length && !shown);
+    const cnt = $('#l-count'); if (cnt) cnt.textContent = words.length ? `${shown} of ${box.querySelectorAll('tr[data-l]').length} shown` : '';
+  }
+  // match a lease from the list to one already on the desk: its id, or its location under another spelling
+  function leaseMatch(e) {
+    const names = [e.loc, ...(e.match || [])].map(normName);
+    return (leaseRows || []).find(r => r.id === 'l_' + slug(e.loc)) || (leaseRows || []).find(r => names.includes(normName(r.loc))) || null;
+  }
+  function impFile(e) { return leaseImp && leaseImp.files.find(f => normName(f.name) === normName(e.file)); }
+  function impPanel() {
+    const I = leaseImp;
+    if (!I) return '';
+    const list = I.list || [];
+    const found = list.filter(e => impFile(e)).length;
+    return `<div class="box noprint" id="l-imp" style="border:2px solid var(--brand,#1f6feb)">
+      <div class="boxh"><h3>Import agreements from your computer</h3><button class="btn sm" type="button" id="li-close">Close</button></div>
+      <ol class="fine" style="margin:0 0 10px;padding-left:20px;line-height:1.7">
+        <li><label class="btn sm attach">${list.length ? 'Choose another lease list' : 'Choose the lease list'}<input type="file" accept=".json,application/json" id="li-list"></label>
+          ${list.length ? `<b>${pl(list.length, 'lease')}</b> in ${esc(I.listName || 'the list')}` : `the file called <b>Lease list for Josh's Desk.json</b>`}</li>
+        <li><label class="btn sm attach">Choose a folder of agreements<input type="file" id="li-dir" webkitdirectory multiple></label>
+          <label class="btn sm attach">Add files<input type="file" id="li-files" multiple accept="application/pdf,.pdf,.docx,image/*"></label>
+          e.g. Desktop › Leases &amp; Agreements, then Downloads for the offers. ${list.length ? `<b>${found} of ${list.length}</b> agreements found.` : ''}</li>
+        <li>Untick anything you don't want, then save. Leases already here are updated (your notes and PDFs stay).</li>
+      </ol>
+      ${list.length ? `<div class="tw"><table class="t"><thead><tr><th><input type="checkbox" id="li-all" ${list.every(e => e.on) ? 'checked' : ''} aria-label="Tick all"></th><th>Lease</th><th>Dates</th><th class="num">Avg a month</th><th>Agreement</th></tr></thead><tbody>
+        ${list.map((e, i) => { const old = leaseMatch(e), f = impFile(e);
+          return `<tr><td><input type="checkbox" data-li="${i}" ${e.on ? 'checked' : ''} aria-label="Import ${esc(e.loc)}"></td>
+            <td class="l"><b>${esc(e.loc)}</b>${old ? `<span class="fine" style="display:block;margin:0">updates the lease for ${esc(old.loc)}</span>` : '<span class="fine" style="display:block;margin:0">new lease</span>'}
+              <span class="fine" style="display:block;margin:0">${esc((String(e.details || '').split('\n')[0] || '').replace(/^Kind: /, ''))}${/\nCheck: /.test(e.details || '') ? ' · <b>please check</b>' : ''}</span></td>
+            <td>${esc(fmtD(e.commencement))} to ${esc(fmtD(e.expiry))}</td><td class="num">${e.avgMonth ? esc(money0(e.avgMonth)) : ''}</td>
+            <td>${f ? `✓ ${esc(f.name)}${old && old.fileParts ? '<span class="fine" style="display:block;margin:0">already has a PDF, kept</span>' : ''}` : `<span style="color:var(--err)">not chosen yet</span><span class="fine" style="display:block;margin:0">${esc(e.file)}</span>`}</td></tr>`; }).join('')}
+      </tbody></table></div>
+      <div class="row" style="gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap"><button class="btn primary" type="button" id="li-save">Save ${pl(list.filter(e => e.on).length, 'lease')}</button><span class="fine" style="margin:0" id="li-msg">${esc(I.msg || '')}</span></div>` : ''}
+    </div>`;
+  }
+  const fmtD = s => s && !isNaN(new Date(s + 'T00:00:00')) ? new Date(s + 'T00:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : '?';
+  async function impSave(btn) {
+    const I = leaseImp, list = I.list.filter(e => e.on);
+    btn.disabled = true;
+    const say = m => { I.msg = m; const el = $('#li-msg'); if (el) el.textContent = m; };
+    let n = 0, pdfs = 0; const bad = [];
+    for (const e of list) {
+      say(`Saving ${e.loc} (${n + 1} of ${list.length})…`);
+      try {
+        const old = leaseMatch(e), id = old ? old.id : 'l_' + slug(e.loc), at = new Date().toISOString();
+        const doc = { commencement: e.commencement || '', expiry: e.expiry || '', avgMonth: numOr0(e.avgMonth), details: String(e.details || '').slice(0, 4000), by: me.email, at };
+        if (old) await lcol.doc(id).set(doc, { merge: true });
+        else await lcol.doc(id).set({ loc: String(e.loc).slice(0, 80), notes: '', fileName: '', fileParts: 0, fileSize: 0, boaUrl: '', from: 'import', ...doc });
+        const f = impFile(e);
+        if (f && !(old && old.fileParts)) { say(`Saving the agreement for ${e.loc}…`); await saveLeaseFile(id, f, f.name); pdfs++; }
+        n++;
+      } catch (x) { bad.push(`${e.loc} (${x.code || x.message})`); }
+    }
+    say(`Saved ${pl(n, 'lease')} and ${pl(pdfs, 'agreement')}.${bad.length ? ' Not saved: ' + bad.join(', ') : ''}`);
+    btn.disabled = false;
+  }
   function drawLeases() {
     startOwnerData();
     const box = $('#v-lease');
     if (!leaseRows) { box.innerHTML = ownErr ? `<p class="empty">Could not load the leases (${esc(ownErr)}). The database rules may not be published yet.</p>` : '<p class="loading">Loading the leases…</p>'; return; }
+    const keep = document.activeElement && document.activeElement.id === 'l-q' ? document.activeElement.selectionStart : null;
     const rows = leaseRows.map(l => ({ ...l, st: leaseStatus(l) }));
     const order = { expired: 0, urgent: 1, warn: 2, ok: 3, none: 4 };
     rows.sort((a, b) => order[a.st.code] - order[b.st.code] || String(a.expiry || '9999').localeCompare(String(b.expiry || '9999')) || String(a.loc).localeCompare(String(b.loc)));
     const n = c => rows.filter(r => r.st.code === c).length;
-    box.innerHTML = `${boaCard()}
+    const live = rows.filter(r => r.st.code !== 'expired' && num(r.avgMonth) > 0);
+    const rent = live.reduce((a, r) => a + num(r.avgMonth), 0);
+    box.innerHTML = `${boaCard()}${impPanel()}
       <div class="cards">
         <div class="stat"><p class="k">Leases tracked</p><p class="v">${rows.length}</p><p class="s">${pl(rows.filter(r => r.fileParts).length, 'agreement')} attached</p></div>
+        <div class="stat"><p class="k">Rent a month (average)</p><p class="v">${esc(money0(rent))}</p><p class="s">${pl(live.length, 'current lease')}, excl VAT</p></div>
         <div class="stat"><p class="k">Expiring within 6 months</p><p class="v" style="color:${n('urgent') + n('expired') ? 'var(--err)' : 'inherit'}">${n('urgent')}</p><p class="s">${n('expired') ? `<b style="color:var(--err)">${n('expired')} already expired</b>` : 'none expired'}</p></div>
         <div class="stat"><p class="k">Expiring within 12 months</p><p class="v" style="color:${n('warn') ? '#95600a' : 'inherit'}">${n('warn')}</p><p class="s">6 to 12 months left</p></div>
-        <div class="stat"><p class="k">No expiry set</p><p class="v">${n('none')}</p><p class="s">add the dates below</p></div>
       </div>
       <div class="box">
         <div class="boxh"><h3>Lease agreements</h3><div class="picker noprint">
-          <input class="in" id="l-new" placeholder="New lease: location" maxlength="80" aria-label="New lease location"><button class="btn" type="button" id="l-add">Add lease</button>
+          <button class="btn" type="button" id="l-addb">+ Add lease</button>
+          <button class="btn" type="button" id="l-impb">Import agreements</button>
           <button class="btn" type="button" id="lcsv">Download CSV</button></div></div>
-        ${rows.length ? `<div class="tw"><table class="t"><thead><tr><th>Location</th><th>Commencement</th><th>Expiry</th><th>Status</th><th>Agreement</th><th></th></tr></thead><tbody>
-          ${rows.map(r => `<tr data-l="${esc(r.id)}"><td class="l"><b>${esc(r.loc)}</b><input class="noprint" data-f="notes" value="${esc(r.notes || '')}" placeholder="Notes" maxlength="300" style="${inStyle};display:block;margin-top:4px;width:100%"></td>
+        <div class="row noprint" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+          <input class="in" id="l-q" type="search" value="${esc(leaseQ)}" placeholder="🔍 Search leases: place, landlord, shop, notes…" aria-label="Search leases" style="flex:1;min-width:220px">
+          <span class="fine" style="margin:0" id="l-count"></span></div>
+        <form class="row noprint ${leaseAdd ? '' : 'hidden'}" id="l-addf" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+          <input class="in" id="l-new" placeholder="Where is the new lease? e.g. Canal Walk" maxlength="80" aria-label="Location of the new lease" style="flex:1;min-width:200px">
+          <button class="btn primary" type="submit">Add</button><button class="btn" type="button" id="l-addx">Cancel</button></form>
+        ${rows.length ? `<div class="tw"><table class="t"><thead><tr><th>Location</th><th>Commencement</th><th>Expiry</th><th>Avg a month</th><th>Status</th><th>Agreement</th><th></th></tr></thead><tbody>
+          ${rows.map(r => `<tr data-l="${esc(r.id)}" data-hay="${esc(leaseHay(r))}"><td class="l"><b>${esc(r.loc)}</b> <button class="btn sm noprint" type="button" data-la="info" aria-expanded="${leaseOpen.has(r.id)}">${leaseOpen.has(r.id) ? 'Hide details' : r.details ? 'Details' : 'Add details'}</button><input class="noprint" data-f="notes" value="${esc(r.notes || '')}" placeholder="Notes" maxlength="300" style="${inStyle};display:block;margin-top:4px;width:100%"></td>
             <td><input type="date" data-f="commencement" value="${esc(r.commencement || '')}" style="${inStyle}"></td>
             <td><input type="date" data-f="expiry" value="${esc(r.expiry || '')}" style="${inStyle}"></td>
+            <td><input type="number" data-f="avgMonth" value="${num(r.avgMonth) ? esc(String(r.avgMonth)) : ''}" min="0" step="0.01" placeholder="R" aria-label="Average rent a month for ${esc(r.loc)}" title="Average rent a month over the whole lease, excl VAT" style="${inStyle};width:120px"></td>
             <td><span class="chip ${r.st.cls}">${esc(r.st.label)}</span></td>
             <td>${r.fileParts ? `<button class="btn sm" type="button" data-la="open">Open PDF</button> ` : ''}<label class="btn sm attach noprint">${r.fileParts ? 'Replace' : 'Upload PDF'}<input type="file" accept="application/pdf,image/*" data-la="file"></label></td>
-            <td><button class="btn sm danger noprint" type="button" data-la="del" aria-label="Remove ${esc(r.loc)}">×</button></td></tr>`).join('')}
-          </tbody></table></div>` : '<p class="empty">No leases yet. Copy them from BOA reports above, or add one.</p>'}
+            <td><button class="btn sm danger noprint" type="button" data-la="del" aria-label="Remove ${esc(r.loc)}">×</button></td></tr>
+            <tr data-ld="${esc(r.id)}" ${leaseOpen.has(r.id) ? '' : 'hidden'}><td colspan="7"><label class="lab" for="ld-${esc(r.id)}" style="margin-top:0">Details: landlord, shop, rent and escalation, deposit, renewal</label>
+              <textarea class="in" id="ld-${esc(r.id)}" data-f="details" data-for="${esc(r.id)}" rows="${Math.min(12, Math.max(4, String(r.details || '').split('\n').length + 1))}" maxlength="4000" style="width:100%">${esc(r.details || '')}</textarea></td></tr>`).join('')}
+          </tbody></table></div><p class="empty" id="l-none" hidden>No lease matches that search.</p>` : '<p class="empty">No leases yet. Copy them from BOA reports above, import them, or add one.</p>'}
       </div>`;
+    leaseFilter();
+    if (keep != null) { const q = $('#l-q'); q.focus(); try { q.setSelectionRange(keep, keep); } catch (x) {} }
     $('#boa-go').onclick = e => importBoa(e.target);
-    $('#lcsv').onclick = () => download('Leases.csv', [['Location', 'Commencement', 'Expiry', 'Status', 'Notes', 'Agreement'], ...rows.map(r => [r.loc, r.commencement || '', r.expiry || '', r.st.label, r.notes || '', r.fileParts ? r.fileName || 'yes' : ''])]);
-    $('#l-add').onclick = async () => {
+    $('#l-q').oninput = e => { leaseQ = e.target.value; leaseFilter(); };
+    $('#lcsv').onclick = () => download('Leases.csv', [['Location', 'Commencement', 'Expiry', 'Average a month (excl VAT)', 'Status', 'Notes', 'Agreement', 'Details'], ...rows.map(r => [r.loc, r.commencement || '', r.expiry || '', num(r.avgMonth) ? r.avgMonth : '', r.st.label, r.notes || '', r.fileParts ? r.fileName || 'yes' : '', r.details || ''])]);
+    $('#l-addb').onclick = () => { leaseAdd = true; $('#l-addf').classList.remove('hidden'); $('#l-new').focus(); };
+    $('#l-addx').onclick = () => { leaseAdd = false; $('#l-addf').classList.add('hidden'); };
+    $('#l-impb').onclick = () => { if (!leaseImp) leaseImp = { list: [], files: [], msg: '' }; drawLeases(); $('#l-imp').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    $('#l-addf').onsubmit = async ev => {
+      ev.preventDefault();
       const loc = $('#l-new').value.trim(); if (!loc) { $('#l-new').focus(); return; }
       const id = 'l_' + slug(loc);
       if (rows.some(r => r.id === id)) { alert('There is already a lease for ' + loc + '.'); return; }
-      try { await lcol.doc(id).set({ loc, commencement: '', expiry: '', notes: '', fileName: '', fileParts: 0, fileSize: 0, boaUrl: '', from: 'desk', by: me.email, at: new Date().toISOString() }); }
+      leaseAdd = false;
+      try { await lcol.doc(id).set({ loc, commencement: '', expiry: '', notes: '', details: '', avgMonth: 0, fileName: '', fileParts: 0, fileSize: 0, boaUrl: '', from: 'desk', by: me.email, at: new Date().toISOString() }); }
       catch (x) { alert('Not saved: ' + (x.code || x.message)); }
     };
     box.onchange = async e => {
-      const tr = e.target.closest('[data-l]'); if (!tr) return;
+      const t = e.target;
+      if (t.id === 'li-list') {
+        const f = t.files[0]; if (!f) return;
+        try {
+          const j = JSON.parse(await f.text()), L = Array.isArray(j) ? j : j.leases;
+          if (!Array.isArray(L)) throw new Error('this is not a lease list');
+          leaseImp.list = L.filter(x => x && x.loc).map(x => ({ ...x, on: true })); leaseImp.listName = f.name; leaseImp.msg = '';
+        } catch (x) { alert('Could not read that file: ' + x.message); }
+        drawLeases(); return;
+      }
+      if (t.id === 'li-dir' || t.id === 'li-files') {
+        const add = [...t.files].filter(f => !/^\./.test(f.name));
+        leaseImp.files = [...leaseImp.files.filter(f => !add.some(a => normName(a.name) === normName(f.name))), ...add];
+        drawLeases(); return;
+      }
+      if (t.id === 'li-all') { leaseImp.list.forEach(x => { x.on = t.checked; }); drawLeases(); return; }
+      if (t.dataset.li != null) { leaseImp.list[+t.dataset.li].on = t.checked; const b = $('#li-save'); if (b) b.textContent = 'Save ' + pl(leaseImp.list.filter(x => x.on).length, 'lease'); return; }
+      const tr = t.closest('[data-l]') || (t.dataset.for && box.querySelector(`tr[data-l="${CSS.escape(t.dataset.for)}"]`)); if (!tr) return;
       const l = rows.find(r => r.id === tr.dataset.l);
       try {
-        if (e.target.dataset.f) await lcol.doc(l.id).update({ [e.target.dataset.f]: e.target.value.trim(), by: me.email, at: new Date().toISOString() });
-        if (e.target.dataset.la === 'file' && e.target.files[0]) { e.target.closest('label').firstChild.textContent = 'Uploading…'; await saveLeaseFile(l.id, e.target.files[0], e.target.files[0].name); }
+        if (t.dataset.f) await lcol.doc(l.id).update({ [t.dataset.f]: t.dataset.f === 'avgMonth' ? numOr0(t.value) : t.value.trim(), by: me.email, at: new Date().toISOString() });
+        if (t.dataset.la === 'file' && t.files[0]) { t.closest('label').firstChild.textContent = 'Uploading…'; await saveLeaseFile(l.id, t.files[0], t.files[0].name); }
       } catch (x) { alert('Not saved: ' + (x.code || x.message)); }
     };
     box.onclick = async e => {
+      if (e.target.id === 'li-close') { leaseImp = null; drawLeases(); return; }
+      if (e.target.id === 'li-save') { impSave(e.target); return; }
       const b = e.target.closest('button[data-la]'); if (!b) return;
       const l = rows.find(r => r.id === b.closest('[data-l]').dataset.l);
+      if (b.dataset.la === 'info') {
+        const on = !leaseOpen.has(l.id); on ? leaseOpen.add(l.id) : leaseOpen.delete(l.id);
+        b.textContent = on ? 'Hide details' : l.details ? 'Details' : 'Add details'; b.setAttribute('aria-expanded', on);
+        leaseFilter(); if (on) $('#ld-' + CSS.escape(l.id)).focus();
+      }
       if (b.dataset.la === 'open') openLeaseFile(l);
       if (b.dataset.la === 'del' && confirm(`Remove the lease for ${l.loc}?`)) {
         try { for (let i = 0; i < (l.fileParts || 0); i++) await lcol.doc(l.id).collection('parts').doc(String(i)).delete(); await lcol.doc(l.id).delete(); }
