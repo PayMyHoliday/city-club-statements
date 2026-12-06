@@ -23,6 +23,8 @@ service cloud.firestore {
     function accounts() { return active() && (email() in ['ACCOUNTS_EMAIL'] || (member() && tm().get('role', '') == 'accounts')); }
     // one switch on the Team screen (no team doc yet = on)
     function can(p) { return accounts() && (!member() || tm().get('perms', {}).get(p, true) == true); }
+    // a switch that is off until the office ticks it (bank details)
+    function canOn(p) { return accounts() && member() && tm().get('perms', {}).get(p, false) == true; }
 
     match /{document=**} {
       allow read, write: if office();
@@ -49,6 +51,10 @@ service cloud.firestore {
     }
     match /months/{month}/statements/{acc} {
       allow read: if can('final') && resource.data.ownerFinal == true;
+    }
+    // owners' bank details for payouts (Bank details switch on the Team screen, off unless ticked)
+    match /config/payees {
+      allow read, write: if canOn('bank') && can('owners');
     }
     // owner names, units and statement emails only (no bank details or terms)
     match /contacts/{id} {
