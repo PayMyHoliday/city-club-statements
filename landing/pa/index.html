@@ -1174,30 +1174,30 @@ table.t tbody tr:hover td { background: var(--panel2); }
     if (!repeats) { box.innerHTML = '<p class="loading">Loading the repeated tasks…</p>'; return; }
     const own = me.owner && !PREVIEW;
     const e = (rpEdit && repeats.find(r => r.id === rpEdit)) || null;
-    const v = e || { every: 'month', first: '', lead: 5, cat: 'Payment' };
+    const v = e || { every: 'month', first: '', lead: 5, cat: 'Other' };
     const list = repeats.slice().sort((a, b) => (a.on === false) - (b.on === false) || String(rpNext(a)).localeCompare(String(rpNext(b))));
     const sel = (id, opts, cur) => `<select class="in" id="${id}">${opts.map(([k, n]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
     box.innerHTML = `
       ${own ? `<div class="box"><div class="boxh"><h3>${e ? 'Change a repeated task' : 'Add a repeated task'}</h3></div>
-        <p class="rs" style="margin:-4px 0 12px;color:var(--muted);font-size:13.5px">Bills and jobs that come round again: rates, body corporate levies, rent to collect. Each one appears on the task list by itself before it's due, and ${esc(NOTIFY.name || 'your PA')} gets the usual email.</p>
+        <p class="rs" style="margin:-4px 0 12px;color:var(--muted);font-size:13.5px">Anything that comes round again: following up with tenants for rent, paying rates or levies, checking in with the same people. Each one appears on the task list by itself before it's due, and ${esc(NOTIFY.name || 'your PA')} gets the usual email.</p>
         <form class="rpform" id="rp-form">
-          <div class="wide"><label class="lab" for="rp-title">Task</label><input class="in" id="rp-title" maxlength="160" required placeholder="e.g. Pay rates for 12 Bree Street" value="${esc(v.title || '')}"></div>
+          <div class="wide"><label class="lab" for="rp-title">Task</label><input class="in" id="rp-title" maxlength="160" required placeholder="e.g. Follow up with the Unit 4 tenant for rent" value="${esc(v.title || '')}"></div>
           <div><label class="lab" for="rp-every">How often</label>${sel('rp-every', Object.entries(RP_EVERY), v.every)}</div>
           <div><label class="lab" for="rp-first">Next due date</label><input class="in" type="date" id="rp-first" required value="${esc(e ? rpNext(e) || v.first : v.first)}"></div>
           <div><label class="lab" for="rp-lead">Show it this many days before</label><input class="in" id="rp-lead" type="number" min="0" max="60" value="${esc(String(v.lead ?? 5))}"></div>
           <div><label class="lab" for="rp-cat">Type</label>${sel('rp-cat', CATS.map(c => [c, c]), v.cat)}</div>
-          <div><label class="lab" for="rp-amt">Amount (R, optional)</label><input class="in" id="rp-amt" inputmode="decimal" value="${num(v.amount) ? num(v.amount).toFixed(2) : ''}" placeholder="0.00"></div>
-          <div><label class="lab" for="rp-payee">Paid to or collect from</label><input class="in" id="rp-payee" maxlength="120" value="${esc(v.payee || '')}"></div>
+          <div><label class="lab" for="rp-amt">Amount if any (R)</label><input class="in" id="rp-amt" inputmode="decimal" value="${num(v.amount) ? num(v.amount).toFixed(2) : ''}" placeholder="0.00"></div>
+          <div><label class="lab" for="rp-payee">Who: follow up with, collect from or pay</label><input class="in" id="rp-payee" maxlength="120" value="${esc(v.payee || '')}"></div>
           <div><label class="lab" for="rp-place">Property or unit</label><input class="in" id="rp-place" maxlength="120" value="${esc(v.place || '')}"></div>
           <div><label class="lab" for="rp-cc">CC (optional)</label><input class="in" id="rp-cc" list="ccs" autocomplete="off" placeholder="Emails separated by commas" value="${esc((v.cc || []).join(', '))}"></div>
-          <div class="wide"><label class="lab" for="rp-notes">Details (account numbers, references…)</label><textarea class="in" id="rp-notes" rows="3" maxlength="4000">${esc(v.notes || '')}</textarea></div>
+          <div class="wide"><label class="lab" for="rp-notes">Details (what to ask, phone numbers, account numbers…)</label><textarea class="in" id="rp-notes" rows="3" maxlength="4000">${esc(v.notes || '')}</textarea></div>
           <div class="wide row"><button class="btn primary" type="submit" id="rp-save">${e ? 'Save changes' : 'Add repeated task'}</button>${e ? '<button class="btn" type="button" id="rp-cancel">Cancel</button>' : ''}<span class="err" id="rp-err" role="alert"${rpMsg ? ' style="color:var(--done)"' : ''}>${esc(rpMsg)}</span></div>
         </form><datalist id="ccs">${ccOptions()}</datalist></div>` : ''}
       <div class="box"><div class="boxh"><h3>Repeated tasks (${repeats.length})</h3></div>
         ${repErr ? `<p class="empty">Could not load them (${esc(repErr)}). The database rules may need publishing again.</p>` : ''}
         ${list.length ? `<ul class="rlist rplist">${list.map(r => { const nx = rpNext(r); return `<li class="${r.on === false ? 'off' : ''}" data-rp="${esc(r.id)}"><div>
             <b>${esc(r.title)}</b>${num(r.amount) ? ` · ${esc(money(r.amount))}` : ''}
-            <div class="rs">${esc(rpWhen(r))}${r.place ? ' · ' + esc(r.place) : ''}${r.payee ? ' · ' + esc(r.payee) : ''}</div>
+            <div class="rs">${esc(rpWhen(r))}${r.place ? ' · ' + esc(r.place) : ''}${r.payee ? ' · with ' + esc(r.payee) : ''}</div>
             <div class="rs">${r.on === false ? 'Paused' : nx ? `Next due ${esc(fmtDay(nx))} ${nx.slice(0, 4)}, on the list from ${esc(fmtDay(rpShow(r, nx)))}` : ''}${r.last ? ` · last one due ${esc(fmtDay(r.last))}` : ''}</div></div>
             ${own ? `<div class="acts noprint"><button class="btn sm" type="button" data-ra="edit">Change</button><button class="btn sm" type="button" data-ra="pause">${r.on === false ? 'Start again' : 'Pause'}</button><button class="btn sm danger" type="button" data-ra="del">Remove</button></div>` : ''}</li>`; }).join('')}</ul>`
           : `<p class="empty">No repeated tasks yet.${own ? ' Add the first one above.' : ''}</p>`}
