@@ -885,7 +885,10 @@ table.t tbody tr:hover td { background: var(--panel2); }
       if (done) { adds.push(entry('', { kind: 'status', status: 'done', at: new Date(Date.now() + 1).toISOString() })); ch.status = 'done'; ch.doneAt = ch.updatedAt; if (toPay(t)) ch.paidOn = isoDay(new Date()); }
       ch.updates = firebase.firestore.FieldValue.arrayUnion(...adds);
       $('#d-post').disabled = true;
-      try { $('#d-say').value = ''; await col.doc(t.id).update(ch); markSeen({ id: t.id, updatedAt: ch.updatedAt }); if (done) tellBoss(t, text); }
+      try { $('#d-say').value = ''; await col.doc(t.id).update(ch); markSeen({ id: t.id, updatedAt: ch.updatedAt }); if (done) tellBoss(t, text);
+        // an update on a task emails the PA (and the task's CC) with the note and a link straight to the task (Joshua, Dec 2026)
+        else tellPA(t.id, `Update on: ${t.title}`, [`${me.name || 'Josh'} posted an update on a task:`, '', t.title, '', text, '',
+          `Open it here: https://cityclubops.co.za/pa/?task=${encodeURIComponent(t.id)}`]).then(m => { if (m && $('#d-err') && open === t.id) $('#d-err').textContent = m; }); }
       catch (x) { $('#d-say').value = text; $('#d-err').textContent = 'Not saved: ' + (x.code || x.message); }
       if ($('#d-post')) $('#d-post').disabled = false;
     }
