@@ -1337,8 +1337,40 @@ function payoutsView() {
   </div>
   ${state.po.err ? `<div class="note bad" style="margin-bottom:12px">${esc(state.po.err)}</div>` : ''}
   ${rows.length && (missing || notFinal) ? `<div class="notes" style="margin:0 0 14px">${missing ? `<div class="note">${missing} ${missing === 1 ? 'payout has' : 'payouts have'} no bank details yet, so ${missing === 1 ? 'it stays' : 'they stay'} off the file. Use <b>Add bank details</b> on the row, or import last month's Netbank CSV.</div>` : ''}${notFinal ? `<div class="note info">${notFinal} ${notFinal === 1 ? 'statement is' : 'statements are'} not signed off yet. ${notFinal === 1 ? 'It starts' : 'They start'} unticked; tick to pay anyway.</div>` : ''}</div>` : ''}
+  ${poBenSection()}
   ${rows.length ? c.accounts.map(section).join('') : `<div class="col"><div class="empty">No Management or Fixed management statements in ${esc(H.monthLabel(state.monthId))} yet.</div></div>`}
   ${state.po.edit ? poEditDialog() : ''}${state.po.imp ? poImportDialog() : ''}${state.po.settings ? poSettingsDialog() : ''}`;
+}
+/* ---- Netbank "new / changed beneficiary" upload: beneficiaries whose details are new or changed since they were last loaded */
+const PO_BEN_HEADER = 'Beneficiary name†,Beneficiary account number†,Branch code†,Beneficiary reference number,Beneficiary statement description†,My statement description,Daily payment limit†,Monthly payment limit†,Notification sms number,Notification email address,Notification fax number,Default notification';
+function poBenCsv(list) { return [PO_BEN_HEADER, ...list.map(x => [x.name, x.acct, x.branch, '', '', '', '', '', '', '', '', ''].map(poCsvCell).join(','))].join('\r\n'); }
+// imported from an earlier payment file = already on Netbank; anything added or changed here since = still to load
+const poBenIsPending = x => !!x.acct && (x.bankAt ? !x.loadedAt || x.bankAt > x.loadedAt : !x.src && !x.loadedAt);
+function poPayeeBuilding(x) { const r = H.byAcc.get((x.accs || [])[0]); return r ? r.property : ''; }
+function poPayeeFor(x) { return (x.accs || []).length ? poMatchLabel({ accs: x.accs, share: x.share }) : 'Not linked to a unit'; }
+function poBenPending() {
+  const off = new Set(state.po.benOff || []);
+  return Object.entries(state.po.cfg.payees).filter(([, x]) => poBenIsPending(x)).map(([pid, x]) => ({ pid, x, on: !off.has(pid),
+    from: x.from && state.po.cfg.accounts.some(a => a.id === x.from) ? x.from : poDefaultFrom(poPayeeBuilding(x)), isNew: !x.loadedAt }))
+    .sort((a, b) => a.x.name.localeCompare(b.x.name));
+}
+function poBenSection() {
+  const c = state.po.cfg, pend = poBenPending(), open = !!state.po.benOpen, q = H.norm(state.po.benQ || ''), d = state.po.benDl;
+  const found = q ? Object.entries(c.payees).filter(([, x]) => H.norm(x.name + ' ' + x.acct + ' ' + poPayeeFor(x)).includes(q)).slice(0, 12) : [];
+  const row = r => `<tr><td><input type="checkbox" data-po-ben="${esc(r.pid)}" ${r.on ? 'checked' : ''} aria-label="Include ${esc(r.x.name)}"></td><td><b>${esc(r.x.name)}</b> <span class="chip ${r.isNew ? 'good' : 'warn'}">${r.isNew ? 'New' : 'Changed'}</span><div class="hint">${esc(poPayeeFor(r.x))}</div></td><td class="num">${esc(r.x.acct)}</td><td class="num">${esc(r.x.branch)}</td><td class="r"><button class="btn link" data-act="po-ben-edit" data-pid="${esc(r.pid)}">Edit</button></td></tr>`;
+  return `<section class="col po-sec po-ben">
+    <button class="po-ben-h" data-act="po-ben" aria-expanded="${open}"><span class="caret" aria-hidden="true">▾</span><b>New and changed beneficiaries</b>${pend.length ? `<span class="chip warn">${pend.length} to load on Netbank</span>` : '<span class="chip good">All loaded</span>'}</button>
+    ${open ? `<div class="po-ben-b">
+      <p class="hint" style="margin:0">Load these on Netbank first (beneficiary upload), then pay them with the payment files below. Anyone you add, or whose account, branch or name you change, shows here until you mark them loaded.</p>
+      <div class="mail-row"><button class="btn" data-act="po-ben-new">+ New beneficiary</button><input type="search" class="ed" id="po-ben-q" placeholder="Find a beneficiary to update" value="${esc(state.po.benQ || '')}" style="min-width:240px" aria-label="Find a beneficiary to update"></div>
+      ${q ? (found.length ? `<div class="table-wrap"><table class="t"><tbody>${found.map(([pid, x]) => `<tr><td><b>${esc(x.name)}</b><div class="hint">${esc(poPayeeFor(x))}</div></td><td class="num">${esc(x.acct)} · ${esc(x.branch)}</td><td class="r"><button class="btn link" data-act="po-ben-edit" data-pid="${esc(pid)}">Update</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="hint" style="margin:0">No beneficiary matches.</p>') : ''}
+      ${c.accounts.map(a => { const rs = pend.filter(r => r.from === a.id), n = rs.filter(r => r.on).length; if (!rs.length) return '';
+        return `<div class="po-ben-acc"><div class="po-head"><div><h2>For ${esc(a.name)}</h2><span class="hint">${a.number ? 'Account ' + esc(a.number) : ''}</span></div><button class="btn primary" style="margin-left:auto" data-act="po-ben-dl" data-a="${esc(a.id)}" ${n ? '' : 'disabled'}>Download beneficiary CSV (${n})</button></div>
+          ${d && d.a === a.id ? `<div class="note info po-dlnote">Downloaded ${d.pids.length}. Once Netbank has accepted them: <button class="btn link" data-act="po-ben-loaded">Mark ${d.pids.length === 1 ? 'it' : 'these ' + d.pids.length} as loaded</button><button class="btn link" data-act="po-ben-dl-x">Not now</button></div>` : ''}
+          <div class="table-wrap"><table class="t po-t"><thead><tr><th></th><th>Beneficiary</th><th>Account number</th><th>Branch</th><th></th></tr></thead><tbody>${rs.map(row).join('')}</tbody></table></div></div>`; }).join('')}
+      ${pend.length ? '' : '<p class="hint" style="margin:0">Nothing new or changed. Use + New beneficiary, or find someone above to update their account.</p>'}
+    </div>` : ''}
+  </section>`;
 }
 function poRow(r) {
   const x = r.x, s = r.s, who = r.p ? r.p.name : (s.owner || '-');
@@ -1390,7 +1422,10 @@ async function poSaveEdit() {
   if (!String(f.my || '').trim() || !String(f.ben || '').trim()) { e.err = 'Fill in both statement descriptions.'; return render(); }
   const r = poRows().find(x => x.key === e.key);
   const rec = { name: f.name.trim(), acct, branch, sub, my: f.my.trim(), ben: f.ben.trim(), from: f.from, other: !!f.other, at: new Date().toISOString(), by: whoAmI() };
-  if (e.pid && c.payees[e.pid]) Object.assign(c.payees[e.pid], rec);
+  const prev = e.pid && c.payees[e.pid];
+  // new or changed account: goes on the next Netbank beneficiary upload
+  if (!prev || prev.acct !== acct || prev.branch !== branch || prev.name !== rec.name) rec.bankAt = rec.at;
+  if (prev) Object.assign(prev, rec);
   else if (e.accs || r) c.payees['p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)] = Object.assign(e.accs ? { accs: e.accs, share: e.share || '' } : { accs: r.s.acc.split('+'), share: r.p ? r.p.name : '' }, rec);
   state.po.edit = null; render();
   await poSave('Bank details saved');
@@ -1478,7 +1513,7 @@ async function poImportSave() {
       if (a) a.number = l.fromNo; else { a = { id: 'a' + l.fromNo, number: l.fromNo, name: l.fromName, ben: '' }; c.accounts.push(a); }
     }
     const same = Object.entries(c.payees).find(([, x]) => (x.share || '') === (m.share || '') && x.accs.length === m.accs.length && x.accs.every(y => m.accs.includes(y)));
-    const rec = { accs: m.accs, share: m.share || '', name: l.name, acct: l.acct, sub: l.sub, branch: l.branch, my: l.my, ben: l.ben, from: a.id, other: same ? !!same[1].other : false, at: new Date().toISOString(), by: whoAmI(), src: l.file };
+    const rec = { accs: m.accs, share: m.share || '', name: l.name, acct: l.acct, sub: l.sub, branch: l.branch, my: l.my, ben: l.ben, from: a.id, other: same ? !!same[1].other : false, at: new Date().toISOString(), by: whoAmI(), src: l.file, bankAt: new Date().toISOString(), loadedAt: new Date().toISOString() }; // from a payment file: already on Netbank
     if (same) c.payees[same[0]] = rec; else c.payees['p' + Date.now().toString(36) + (n + 1) + Math.random().toString(36).slice(2, 5)] = rec;
     n++;
   }
@@ -1526,6 +1561,30 @@ async function payoutAction(act, t) {
       await poSave(); return render();
     }
     case 'po-dl-x': state.po.dl = null; return render();
+    case 'po-ben': state.po.benOpen = !state.po.benOpen; return render();
+    case 'po-ben-new': {
+      const from = c.accounts[0].id;
+      state.po.edit = { key: null, pid: null, accs: [], share: '', title: 'New beneficiary', f: { name: '', acct: '', branch: '', sub: '', my: '', ben: poAcct(from).ben || '', from, other: false } };
+      render(); const n = $('#po-name'); if (n) n.focus(); return;
+    }
+    case 'po-ben-edit': {
+      const x = c.payees[t.dataset.pid]; if (!x) return;
+      state.po.edit = { key: null, pid: t.dataset.pid, title: x.name, f: Object.assign({ sub: '', other: false }, x, { from: x.from || poDefaultFrom(poPayeeBuilding(x)) }) };
+      return render();
+    }
+    case 'po-ben-dl': {
+      const a = poAcct(t.dataset.a), list = poBenPending().filter(r => r.from === a.id && r.on);
+      if (!list.length) return;
+      const name = `${a.name} new and changed beneficiaries - ${new Date().toISOString().slice(0, 10)}.csv`.replace(/[\\/:*?"<>|]+/g, '-');
+      await saveBlob(name, new Blob([poBenCsv(list.map(r => r.x))], { type: 'text/csv' }));
+      state.po.benDl = { a: a.id, pids: list.map(r => r.pid) }; return render();
+    }
+    case 'po-ben-loaded': {
+      const d = state.po.benDl; if (!d) return; const now = new Date().toISOString();
+      for (const id of d.pids) if (c.payees[id]) c.payees[id].loadedAt = now;
+      state.po.benDl = null; state.po.benOff = []; render(); return poSave(`${d.pids.length} ${d.pids.length === 1 ? 'beneficiary' : 'beneficiaries'} marked as loaded on Netbank`);
+    }
+    case 'po-ben-dl-x': state.po.benDl = null; return render();
     case 'po-markpaid': {
       const d = state.po.dl; if (!d) return;
       const rows = poRows().filter(r => d.keys.includes(r.key) && !r.rec);
@@ -1539,6 +1598,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'po-file' && e.target.files.length) { poImportFiles([...e.target.files]).catch(x => toast('Could not read that file: ' + (x.message || x))); return; }
   if (!c) return;
   if (d.po != null) { poSetOn([d.po], e.target.checked); render(); poSave(); return; }
+  if (d.poBen != null) { const off = new Set(state.po.benOff || []); if (e.target.checked) off.delete(d.poBen); else off.add(d.poBen); state.po.benOff = [...off]; render(); return; }
   if (d.poAll != null || d.poB != null) {
     const keys = poRows().filter(r => r.can && r.from === (d.poAll != null ? d.poAll : d.a) && (d.poB == null || r.s.building === d.poB)).map(r => r.key);
     poSetOn(keys, e.target.checked); render(); poSave(); return;
@@ -1551,6 +1611,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   const d = e.target.dataset || {};
+  if (e.target.id === 'po-ben-q' && state.po) { state.po.benQ = e.target.value; const pos = e.target.selectionStart; render(); const q = $('#po-ben-q'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } return; }
   if (d.pof != null && state.po && state.po.edit && e.target.type !== 'checkbox') state.po.edit.f[d.pof] = e.target.value;
   if (d.pos != null && state.po && state.po.settings) { const [i, k] = d.pos.split('.'); state.po.settings.accounts[+i][k] = e.target.value; }
 });

@@ -499,3 +499,8 @@ tr.flash td { background: var(--sel); transition: background 1.5s; }
 .dialog.wide-d select.ed { max-width: 280px; }
 .po-hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 .po-t td.num { white-space: nowrap; }
+.po-ben-h { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 12px 14px; text-align: left; font-size: 15px; color: inherit; }
+.po-ben-h .caret { display: inline-block; transition: transform .15s; }
+.po-ben-h[aria-expanded="false"] .caret { transform: rotate(-90deg); }
+.po-ben-b { padding: 0 14px 14px; display: grid; gap: 12px; }
+.po-ben-acc { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
