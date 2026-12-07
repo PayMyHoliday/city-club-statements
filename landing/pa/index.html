@@ -88,6 +88,12 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
 .range { display: flex; gap: 6px; padding: 0 0 10px; }
 .range .in { padding: 6px 10px; font-size: 13px; width: auto; flex: 1; min-width: 0; }
 .col.shut { min-height: 0; }
+.rpform { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.rpform .wide { grid-column: 1 / -1; }
+.rplist li { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.rplist li.off { opacity: .55; }
+.rplist .rs { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.rplist .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .mails ul { list-style: none; margin: 4px 0 12px; padding: 0; display: grid; gap: 6px; }
 .mails li { font-size: 13px; padding: 8px 10px; border-radius: 12px; background: var(--panel2); border-left: 4px solid var(--doing); }
 .mails li.ok { border-left-color: var(--done); }
@@ -283,6 +289,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
     <button type="button" data-view="pay" aria-pressed="false">Payments</button>
     <button type="button" data-view="recap" aria-pressed="false">Monthly recap</button>
     <button type="button" data-view="rent" aria-pressed="false">Rentals</button>
+    <button type="button" data-view="repeat" aria-pressed="false">Repeated tasks</button>
     <button type="button" data-view="lease" aria-pressed="false" class="hidden own-only">Leases</button>
     <button type="button" data-view="prop" aria-pressed="false" class="hidden own-only">Property</button>
   </nav>
@@ -290,6 +297,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
   <div id="v-pay" class="hidden"></div>
   <div id="v-recap" class="hidden"></div>
   <div id="v-rent" class="hidden"></div>
+  <div id="v-repeat" class="hidden"></div>
   <div id="v-lease" class="hidden"></div>
   <div id="v-prop" class="hidden"></div>
 </main>
@@ -443,13 +451,15 @@ table.t tbody tr:hover td { background: var(--panel2); }
     $('#views').classList.remove('hidden');
     $('#views').onclick = e => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); };
     document.querySelectorAll('.own-only').forEach(b => b.classList.toggle('hidden', !me.owner || PREVIEW));
-    setView(['pay', 'recap', 'rent'].concat(me.owner && !PREVIEW ? ['lease', 'prop'] : []).includes(location.hash.slice(1)) ? location.hash.slice(1) : 'board');
+    startRepeats();
+    setView(['pay', 'recap', 'rent', 'repeat'].concat(me.owner && !PREVIEW ? ['lease', 'prop'] : []).includes(location.hash.slice(1)) ? location.hash.slice(1) : 'board');
     db.collection('rentinv').onSnapshot(snap => {
       rents = snap.docs.map(d => ({ id: d.id, ...d.data() })); rentErr = '';
       if (view === 'rent') drawRent();
     }, err => { rentErr = err.code || 'error'; if (view === 'rent') drawRent(); });
     unsub = col.onSnapshot(snap => {
       tasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      tasksIn = true; runRepeats();
       render();
       // a link from an email (?task=<id>) opens that task once
       if (linkTask) { const id = linkTask; linkTask = ''; try { history.replaceState(null, '', location.pathname + location.hash); } catch (x) { /* fine */ } if (tasks.some(x => x.id === id)) openDrawer(id); }
@@ -769,7 +779,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
     d.innerHTML = `
       <div class="dh"><h2 id="d-title">${esc(t.title)}</h2><button class="btn x" type="button" id="d-x" aria-label="Close">×</button></div>
       <div class="db">
-        <div class="meta">${t.urgent && t.status !== 'done' ? '<span class="chip urg">Urgent</span>' : ''}<span class="chip cat">${esc(t.cat || 'Other')}</span>${dueChip(t)}<span class="chip">Added by ${esc(t.createdName || '')} ${esc(ago(t.createdAt))}</span>${ccOf(t).length ? `<span class="chip" title="${esc(ccOf(t).join(', '))}">CC ${esc(ccOf(t).join(', '))}</span>` : ''}</div>
+        <div class="meta">${t.urgent && t.status !== 'done' ? '<span class="chip urg">Urgent</span>' : ''}<span class="chip cat">${esc(t.cat || 'Other')}</span>${dueChip(t)}<span class="chip">${t.repeat ? 'Repeated task' : `Added by ${esc(t.createdName || '')}`} ${esc(ago(t.createdAt))}</span>${ccOf(t).length ? `<span class="chip" title="${esc(ccOf(t).join(', '))}">CC ${esc(ccOf(t).join(', '))}</span>` : ''}</div>
         <div class="mails" id="d-mails" hidden></div>
         ${t.notes ? `<span class="lab">Details</span><p class="notes">${linkify(t.notes)}</p>` : ''}
         <span class="lab">Invoices and files</span>
@@ -1101,6 +1111,127 @@ table.t tbody tr:hover td { background: var(--panel2); }
     };
   }
 
+
+  // ---------- Repeated tasks (Joshua, Dec 2026): rates, levies, rent to collect... each one lands on the task list by itself ----------
+  // parepeat docs: { title, notes, cat, amount, payee, place, cc, every: week|month|2month|quarter|year, first: 'YYYY-MM-DD' (first due date),
+  //   lead: days before the due date it appears, on, since: day it was set up (nothing earlier is made), last: last due date made }.
+  // Whoever has the desk open makes the task once its day has come (id r_<repeat>_<due>, so it is never made twice) and the PA gets the
+  // usual new-task email. Only Josh sets them up; everyone else may only move `last` on.
+  const RP_EVERY = { week: 'Every week', fortnight: 'Every 2 weeks', month: 'Every month', '2month': 'Every 2 months', quarter: 'Every 3 months', half: 'Every 6 months', year: 'Every year' };
+  const RP_MONTHS = { month: 1, '2month': 2, quarter: 3, half: 6, year: 12 };
+  const rpcol = db.collection('parepeat');
+  let repeats = null, repErr = '', tasksIn = false, rpBusy = false, rpEdit = '', rpMsg = '';
+  function startRepeats() {
+    rpcol.onSnapshot(q => { repeats = q.docs.map(d => ({ id: d.id, ...d.data() })); repErr = ''; runRepeats(); if (view === 'repeat') drawRepeats(); },
+      e => { repErr = e.code || 'error'; repeats = repeats || []; if (view === 'repeat') drawRepeats(); });
+  }
+  const dayOf = s => new Date(s + 'T00:00:00');
+  function rpDue(r, k) { // the k-th due date (0 = the first)
+    const f = dayOf(r.first);
+    if (r.every === 'week' || r.every === 'fortnight') { f.setDate(f.getDate() + k * (r.every === 'week' ? 7 : 14)); return isoDay(f); }
+    const m = f.getMonth() + k * (RP_MONTHS[r.every] || 1), y = f.getFullYear() + Math.floor(m / 12), mm = ((m % 12) + 12) % 12;
+    const end = new Date(y, mm + 1, 0).getDate();
+    return isoDay(new Date(y, mm, Math.min(f.getDate(), end)));
+  }
+  const rpShow = (r, due) => { const d = dayOf(due); d.setDate(d.getDate() - (Number(r.lead) || 0)); return isoDay(d); };
+  function rpNext(r) { // the next due date not made yet
+    for (let k = 0; k < 2000; k++) { const due = rpDue(r, k); if (due >= (r.since || '') && due > (r.last || '')) return due; }
+    return '';
+  }
+  async function runRepeats() {
+    if (!repeats || !tasksIn || rpBusy || PREVIEW || !me.email) return;
+    rpBusy = true;
+    try {
+      const now = isoDay(today());
+      for (const r of repeats) {
+        if (r.on === false || !r.first || !r.title) continue;
+        for (let n = 0; n < 24; n++) { // at most 24 at a time, so a mistake can't flood the list
+          const due = rpNext(r); if (!due || rpShow(r, due) > now) break;
+          const id = `r_${r.id}_${due}`;
+          if (!tasks.some(t => t.id === id) && !(await col.doc(id).get()).exists) {
+            const at = new Date().toISOString();
+            const t = { title: r.title, notes: r.notes || '', cat: r.cat || 'Other', due, urgent: false, status: 'todo', repeat: r.id,
+              createdAt: at, createdBy: me.email, createdName: me.name, amount: num(r.amount), payee: r.payee || '', place: r.place || '',
+              paidOn: '', payRef: '', files: 0, cc: Array.isArray(r.cc) ? r.cc : [], updates: [entry('', { kind: 'created' })], ...stamp() };
+            await col.doc(id).set(t);
+            notifyPA(id, t).catch(() => {});
+          }
+          await rpcol.doc(r.id).update({ last: due, lastAt: new Date().toISOString(), lastBy: me.email });
+          r.last = due;
+        }
+      }
+    } catch (x) { console.warn('Repeated tasks:', x.code || x.message); }
+    rpBusy = false;
+  }
+  function rpWhen(r) {
+    const d = dayOf(r.first), wd = d.toLocaleDateString('en-ZA', { weekday: 'long' });
+    const nth = n => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
+    const on = r.every === 'week' || r.every === 'fortnight' ? `on ${wd}` : r.every === 'year' ? `on ${fmtDay(r.first)}` : `on the ${nth(d.getDate())}`;
+    return `${RP_EVERY[r.every] || 'Every month'} ${on}`;
+  }
+  function drawRepeats() {
+    const box = $('#v-repeat'); if (!box) return;
+    if (!repeats) { box.innerHTML = '<p class="loading">Loading the repeated tasks…</p>'; return; }
+    const own = me.owner && !PREVIEW;
+    const e = (rpEdit && repeats.find(r => r.id === rpEdit)) || null;
+    const v = e || { every: 'month', first: '', lead: 5, cat: 'Payment' };
+    const list = repeats.slice().sort((a, b) => (a.on === false) - (b.on === false) || String(rpNext(a)).localeCompare(String(rpNext(b))));
+    const sel = (id, opts, cur) => `<select class="in" id="${id}">${opts.map(([k, n]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+    box.innerHTML = `
+      ${own ? `<div class="box"><div class="boxh"><h3>${e ? 'Change a repeated task' : 'Add a repeated task'}</h3></div>
+        <p class="rs" style="margin:-4px 0 12px;color:var(--muted);font-size:13.5px">Bills and jobs that come round again: rates, body corporate levies, rent to collect. Each one appears on the task list by itself before it's due, and ${esc(NOTIFY.name || 'your PA')} gets the usual email.</p>
+        <form class="rpform" id="rp-form">
+          <div class="wide"><label class="lab" for="rp-title">Task</label><input class="in" id="rp-title" maxlength="160" required placeholder="e.g. Pay rates for 12 Bree Street" value="${esc(v.title || '')}"></div>
+          <div><label class="lab" for="rp-every">How often</label>${sel('rp-every', Object.entries(RP_EVERY), v.every)}</div>
+          <div><label class="lab" for="rp-first">Next due date</label><input class="in" type="date" id="rp-first" required value="${esc(e ? rpNext(e) || v.first : v.first)}"></div>
+          <div><label class="lab" for="rp-lead">Show it this many days before</label><input class="in" id="rp-lead" type="number" min="0" max="60" value="${esc(String(v.lead ?? 5))}"></div>
+          <div><label class="lab" for="rp-cat">Type</label>${sel('rp-cat', CATS.map(c => [c, c]), v.cat)}</div>
+          <div><label class="lab" for="rp-amt">Amount (R, optional)</label><input class="in" id="rp-amt" inputmode="decimal" value="${num(v.amount) ? num(v.amount).toFixed(2) : ''}" placeholder="0.00"></div>
+          <div><label class="lab" for="rp-payee">Paid to or collect from</label><input class="in" id="rp-payee" maxlength="120" value="${esc(v.payee || '')}"></div>
+          <div><label class="lab" for="rp-place">Property or unit</label><input class="in" id="rp-place" maxlength="120" value="${esc(v.place || '')}"></div>
+          <div><label class="lab" for="rp-cc">CC (optional)</label><input class="in" id="rp-cc" list="ccs" autocomplete="off" placeholder="Emails separated by commas" value="${esc((v.cc || []).join(', '))}"></div>
+          <div class="wide"><label class="lab" for="rp-notes">Details (account numbers, references…)</label><textarea class="in" id="rp-notes" rows="3" maxlength="4000">${esc(v.notes || '')}</textarea></div>
+          <div class="wide row"><button class="btn primary" type="submit" id="rp-save">${e ? 'Save changes' : 'Add repeated task'}</button>${e ? '<button class="btn" type="button" id="rp-cancel">Cancel</button>' : ''}<span class="err" id="rp-err" role="alert"${rpMsg ? ' style="color:var(--done)"' : ''}>${esc(rpMsg)}</span></div>
+        </form><datalist id="ccs">${ccOptions()}</datalist></div>` : ''}
+      <div class="box"><div class="boxh"><h3>Repeated tasks (${repeats.length})</h3></div>
+        ${repErr ? `<p class="empty">Could not load them (${esc(repErr)}). The database rules may need publishing again.</p>` : ''}
+        ${list.length ? `<ul class="rlist rplist">${list.map(r => { const nx = rpNext(r); return `<li class="${r.on === false ? 'off' : ''}" data-rp="${esc(r.id)}"><div>
+            <b>${esc(r.title)}</b>${num(r.amount) ? ` · ${esc(money(r.amount))}` : ''}
+            <div class="rs">${esc(rpWhen(r))}${r.place ? ' · ' + esc(r.place) : ''}${r.payee ? ' · ' + esc(r.payee) : ''}</div>
+            <div class="rs">${r.on === false ? 'Paused' : nx ? `Next due ${esc(fmtDay(nx))} ${nx.slice(0, 4)}, on the list from ${esc(fmtDay(rpShow(r, nx)))}` : ''}${r.last ? ` · last one due ${esc(fmtDay(r.last))}` : ''}</div></div>
+            ${own ? `<div class="acts noprint"><button class="btn sm" type="button" data-ra="edit">Change</button><button class="btn sm" type="button" data-ra="pause">${r.on === false ? 'Start again' : 'Pause'}</button><button class="btn sm danger" type="button" data-ra="del">Remove</button></div>` : ''}</li>`; }).join('')}</ul>`
+          : `<p class="empty">No repeated tasks yet.${own ? ' Add the first one above.' : ''}</p>`}
+      </div>`;
+    if (!own) return;
+    $('#rp-form').onsubmit = async ev => {
+      ev.preventDefault();
+      const err = $('#rp-err'), cc = parseCC($('#rp-cc').value);
+      if (ccErr(cc)) { err.textContent = ccErr(cc); return; }
+      const first = $('#rp-first').value, lead = Math.max(0, Math.min(60, Math.round(Number($('#rp-lead').value) || 0)));
+      if (!first) { err.textContent = 'Pick the next due date.'; return; }
+      const d = { title: $('#rp-title').value.trim(), every: $('#rp-every').value, first, lead, cat: $('#rp-cat').value, amount: num($('#rp-amt').value),
+        payee: $('#rp-payee').value.trim(), place: $('#rp-place').value.trim(), cc: cc.list, notes: $('#rp-notes').value.trim(), ...stamp() };
+      if (!d.title) { err.textContent = 'Write what the task is.'; return; }
+      // a new schedule starts at its next due date: nothing earlier is made, and the last one already on the list stays
+      const since = first, last = e && e.last && e.last >= first ? e.last : '';
+      $('#rp-save').disabled = true; err.textContent = 'Saving…';
+      try {
+        if (e) await rpcol.doc(e.id).update({ ...d, since, last });
+        else await rpcol.add({ ...d, since, last: '', on: true, createdAt: new Date().toISOString(), createdBy: me.email });
+        rpEdit = ''; rpMsg = rpShow({ lead }, first) <= isoDay(today()) ? 'Saved. It is on the task list now.' : `Saved. It goes on the task list on ${fmtDay(rpShow({ lead }, first))}.`;
+        drawRepeats(); rpMsg = '';
+      } catch (x) { err.textContent = 'Not saved: ' + (x.code || x.message); $('#rp-save').disabled = false; }
+    };
+    if ($('#rp-cancel')) $('#rp-cancel').onclick = () => { rpEdit = ''; drawRepeats(); };
+    box.querySelector('.rplist') && (box.querySelector('.rplist').onclick = async ev => {
+      const b = ev.target.closest('[data-ra]'); if (!b) return;
+      const r = repeats.find(x => x.id === b.closest('[data-rp]').dataset.rp); if (!r) return;
+      if (b.dataset.ra === 'edit') { rpEdit = r.id; drawRepeats(); $('#rp-title').focus(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+      if (b.dataset.ra === 'pause') { await rpcol.doc(r.id).update({ on: r.on === false, ...stamp() }).catch(x => alert('Not saved: ' + (x.code || x.message))); return; }
+      if (b.dataset.ra === 'del' && confirm(`Remove "${r.title}"? Tasks it already put on the list stay there.`)) await rpcol.doc(r.id).delete().catch(x => alert('Not removed: ' + (x.code || x.message)));
+    });
+  }
+
   // ---------- views ----------
   let view = 'board';
   function setView(v) {
@@ -1111,12 +1242,13 @@ table.t tbody tr:hover td { background: var(--panel2); }
     $('#v-pay').classList.toggle('hidden', v !== 'pay');
     $('#v-recap').classList.toggle('hidden', v !== 'recap');
     $('#v-rent').classList.toggle('hidden', v !== 'rent');
+    $('#v-repeat').classList.toggle('hidden', v !== 'repeat');
     $('#v-lease').classList.toggle('hidden', v !== 'lease');
     $('#v-prop').classList.toggle('hidden', v !== 'prop');
     try { history.replaceState(null, '', v === 'board' ? location.pathname : '#' + v); } catch (x) { /* fine */ }
     render();
   }
-  function render() { draw(); if (view === 'pay') drawPay(); if (view === 'recap') drawRecap(); if (view === 'rent') drawRent(); if (view === 'lease') drawLeases(); if (view === 'prop') drawProps(); }
+  function render() { draw(); if (view === 'pay') drawPay(); if (view === 'recap') drawRecap(); if (view === 'rent') drawRent(); if (view === 'repeat') drawRepeats(); if (view === 'lease') drawLeases(); if (view === 'prop') drawProps(); }
   // Payments page: upload an invoice straight from here (same as attaching one on the Board).
   document.addEventListener('change', e => { const id = e.target && e.target.id; if (['p-files', 'b-files', 'p-cam', 'b-cam'].includes(id)) quickInvoice([...e.target.files], e.target); if (id === 'j-files' || id === 'j-cam') sendDoc([...e.target.files], e.target); });
   let payMsg = '';
