@@ -1250,7 +1250,27 @@ async function poLoad(force) {
   try { c = state.store.getPayees ? await state.store.getPayees() : null; } catch (e) { state.po.err = 'Could not load the bank details. Check your connection and refresh.'; }
   c = Object.assign(poBlank(), c || {});
   if (!c.accounts.length) c.accounts = poBlank().accounts;
-  state.po.cfg = c; return c;
+  state.po.cfg = c; poListen(); return c;
+}
+// Live: someone else (Layla on her Bank details tab, or another office login) saves bank details
+// and this screen picks them up straight away, without a refresh.
+let poLive = null;
+function poListen() {
+  if (poLive || !FB.db || !FB.db.fs) return;
+  try {
+    poLive = FB.db.fs.collection('config').doc('payees').onSnapshot(snap => {
+      if (!snap.exists || snap.metadata.hasPendingWrites) return;
+      let d; try { d = snap.data(); d = typeof d.json === 'string' ? JSON.parse(d.json) : d; } catch (e) { return; }
+      const old = state.po.cfg; if (!old) return;
+      const me = whoAmI(), news = Object.entries(d.payees || {}).filter(([id, x]) => x.by && x.by !== me && (!old.payees[id] || old.payees[id].at !== x.at));
+      state.po.cfg = Object.assign(poBlank(), d);
+      if (!news.length) return;
+      const who = news[0][1].by.split('@')[0];
+      toast(news.length === 1 ? `${who[0].toUpperCase() + who.slice(1)} updated ${news[0][1].name}'s bank details` : `${who[0].toUpperCase() + who.slice(1)} updated ${news.length} bank details`);
+      if (state.po.edit) return; // don't wipe a dialog that's open
+      if (state.role === 'accounts' ? acc.view === 'bank' : state.tab === 'payouts') render();
+    }, () => { poLive = null; });
+  } catch (e) { poLive = null; }
 }
 async function poSave(msg) {
   try { await state.store.savePayees(JSON.parse(JSON.stringify(state.po.cfg))); if (msg) toast(msg); }
@@ -1357,7 +1377,7 @@ function poBenPending() {
 function poBenSection() {
   const c = state.po.cfg, pend = poBenPending(), open = !!state.po.benOpen, q = H.norm(state.po.benQ || ''), d = state.po.benDl;
   const found = q ? Object.entries(c.payees).filter(([, x]) => H.norm(x.name + ' ' + x.acct + ' ' + poPayeeFor(x)).includes(q)).slice(0, 12) : [];
-  const row = r => `<tr><td><input type="checkbox" data-po-ben="${esc(r.pid)}" ${r.on ? 'checked' : ''} aria-label="Include ${esc(r.x.name)}"></td><td><b>${esc(r.x.name)}</b> <span class="chip ${r.isNew ? 'good' : 'warn'}">${r.isNew ? 'New' : 'Changed'}</span><div class="hint">${esc(poPayeeFor(r.x))}</div></td><td class="num">${esc(r.x.acct)}</td><td class="num">${esc(r.x.branch)}</td><td class="r"><button class="btn link" data-act="po-ben-edit" data-pid="${esc(r.pid)}">Edit</button></td></tr>`;
+  const row = r => `<tr><td><input type="checkbox" data-po-ben="${esc(r.pid)}" ${r.on ? 'checked' : ''} aria-label="Include ${esc(r.x.name)}"></td><td><b>${esc(r.x.name)}</b> <span class="chip ${r.isNew ? 'good' : 'warn'}">${r.isNew ? 'New' : 'Changed'}</span><div class="hint">${esc(poPayeeFor(r.x))}${r.x.by ? ` · ${r.isNew ? 'added' : 'changed'} by ${esc(String(r.x.by).split('@')[0])} ${esc(whenText(r.x.bankAt || r.x.at))}` : ''}</div>${r.x.was ? `<div class="hint">Was ${r.x.was.name !== r.x.name ? esc(r.x.was.name) + ' · ' : ''}<span class="num">${esc(r.x.was.acct)} · ${esc(r.x.was.branch)}</span></div>` : ''}</td><td class="num">${esc(r.x.acct)}</td><td class="num">${esc(r.x.branch)}</td><td class="r"><button class="btn link" data-act="po-ben-edit" data-pid="${esc(r.pid)}">Edit</button></td></tr>`;
   return `<section class="col po-sec po-ben">
     <button class="po-ben-h" data-act="po-ben" aria-expanded="${open}"><span class="caret" aria-hidden="true">▾</span><b>New and changed beneficiaries</b>${pend.length ? `<span class="chip warn">${pend.length} to load on Netbank</span>` : '<span class="chip good">All loaded</span>'}</button>
     ${open ? `<div class="po-ben-b">
@@ -1378,6 +1398,7 @@ function poRow(r) {
     s.status !== 'final' ? `<span class="chip warn">${s.status === 'draft' ? 'In review' : 'Not signed off'}</span>` : '',
     r.rec ? `<span class="chip good" title="Marked paid ${esc(whenText(r.rec.at))}">Paid</span>` : '',
     x && x.other ? `<span class="chip" title="Left off the file unless you tick it">Paid another way</span>` : '',
+    x && poBenIsPending(x) ? `<span class="chip warn" title="${x.was ? 'Account was ' + esc(x.was.acct) + '. ' : ''}Load it with the beneficiary CSV (New and changed beneficiaries) before paying">${x.was ? 'Account changed' : 'New account'}: load on Netbank first</span>` : '',
     r.amount <= 0 ? `<span class="chip bad">Nothing to pay</span>` : '',
     r.more > 0 ? `<span class="chip warn" title="These units have ${r.more + 1} different bank accounts on file. Unpool the statement on To review to pay each one separately.">${r.more + 1} bank accounts</span>` : '',
   ].join(' ');
@@ -1424,7 +1445,11 @@ async function poSaveEdit() {
   const rec = { name: f.name.trim(), acct, branch, sub, my: f.my.trim(), ben: f.ben.trim(), from: f.from, other: !!f.other, at: new Date().toISOString(), by: whoAmI() };
   const prev = e.pid && c.payees[e.pid];
   // new or changed account: goes on the next Netbank beneficiary upload
-  if (!prev || prev.acct !== acct || prev.branch !== branch || prev.name !== rec.name) rec.bankAt = rec.at;
+  if (!prev || prev.acct !== acct || prev.branch !== branch || prev.name !== rec.name) {
+    rec.bankAt = rec.at;
+    // keep what Netbank has now, so the office can see what changed (until it is loaded)
+    if (prev && prev.acct) rec.was = poBenIsPending(prev) && prev.was ? prev.was : { name: prev.name, acct: prev.acct, branch: prev.branch };
+  }
   if (prev) Object.assign(prev, rec);
   else if (e.accs || r) c.payees['p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)] = Object.assign(e.accs ? { accs: e.accs, share: e.share || '' } : { accs: r.s.acc.split('+'), share: r.p ? r.p.name : '' }, rec);
   state.po.edit = null; render();
