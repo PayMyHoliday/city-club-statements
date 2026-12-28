@@ -504,3 +504,12 @@ tr.flash td { background: var(--sel); transition: background 1.5s; }
 .po-ben-h[aria-expanded="false"] .caret { transform: rotate(-90deg); }
 .po-ben-b { padding: 0 14px 14px; display: grid; gap: 12px; }
 .po-ben-acc { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+/* notice periods (planning only) */
+.lv-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
+.lv-bar .btn.link { flex: none; }
+.lv-note { margin: 0 0 14px; }
+.lv-note summary { cursor: pointer; }
+.lv-note ul { margin: 8px 0; padding-left: 18px; columns: 1; }
+.lv-note li { margin: 4px 0; }
+.lv-none { margin: 0 0 12px; }
+.dialog input[type="date"] { width: auto; min-width: 180px; appearance: auto; -webkit-appearance: auto; }

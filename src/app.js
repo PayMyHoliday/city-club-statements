@@ -80,6 +80,9 @@ function DbStore(db) {
     // owners' bank details for the Bank payouts tab (office only)
     async getPayees() { const d = await db.doc('config/payees').get(); return d.exists ? Object.assign({}, d.data()) : null; },
     savePayees(c) { return queue('payees', () => db.doc('config/payees').set(c)); },
+    // notice periods (planning only, office only)
+    async getLeaving() { const d = await db.doc('config/leaving').get(); return d.exists ? Object.assign({}, d.data().list || {}) : {}; },
+    saveLeaving(l) { return queue('lv', () => db.doc('config/leaving').set({ list: JSON.parse(JSON.stringify(l)) })); },
   };
 }
 function LocalStore() {
@@ -114,6 +117,8 @@ function LocalStore() {
     async saveOverrides(o) { mem.overrides = o; flush(); },
     async getPayees() { return mem.payees ? JSON.parse(JSON.stringify(mem.payees)) : null; },
     async savePayees(c) { mem.payees = JSON.parse(JSON.stringify(c)); flush(); },
+    async getLeaving() { return JSON.parse(JSON.stringify(mem.leaving || {})); },
+    async saveLeaving(l) { mem.leaving = JSON.parse(JSON.stringify(l)); flush(); },
   };
 }
 
@@ -183,6 +188,7 @@ async function start() {
     state.overrides = await state.store.getOverrides();
     H.loadAddedUnits(state.overrides);
     state.ownersSaved = await state.store.getOwners();
+    try { state.leaving = state.store.getLeaving ? await state.store.getLeaving() : {}; } catch (e) { state.leaving = {}; }
     try { state.mail = state.store.getMail ? await state.store.getMail() : null; } catch (e) { state.mail = null; }
   } catch (e) {
     state.store = LocalStore();
@@ -758,7 +764,7 @@ function renderNow() { // shared handlers re-render whichever screen is open
         ${t.step ? `<span class="step">${t.step}</span>` : ''}${esc(t.label)}${t.count != null && state.monthId ? `<span class="count">${t.count}</span>` : ''}</button>`).join('')}
     </nav>
   </header>
-  ${noticesHtml()}<main><div class="wrap">${state.busy && !state.store ? `<div class="loading">Loading your statements…</div>` : body()}</div></main>${state.confirm === 'new-month' ? newMonthDialog() : ''}${state.alloc ? allocDialog() : ''}`;
+  ${noticesHtml()}<main><div class="wrap">${state.busy && !state.store ? `<div class="loading">Loading your statements…</div>` : body()}</div></main>${state.confirm === 'new-month' ? newMonthDialog() : ''}${state.alloc ? allocDialog() : ''}${state.lv ? lvDialog() : ''}`;
   if (state.busy && state.store) toastBusy(state.busy); else hideBusy();
   const top = $('.top'); if (top) document.documentElement.style.setProperty('--top-h', top.offsetHeight + 'px');
 }
@@ -857,11 +863,12 @@ function stageView(stage) {
   </div>
   ${payBreakdown(allHere, true)}
   ${stage.key === 'draft' ? leftOutNote(null) : ''}
+  ${lvNote('stage')}
   <div class="browser" data-level="${state.level}">
     <section class="col c-building"><div class="col-title">Building</div>
       <ul class="list">${blds.map(b => `<li><button class="item" data-building="${esc(b.name)}" aria-current="${b.name === state.building}">
         <span class="name">${esc(b.name)}</span><span class="cnt">${unitCount(b.items)}</span>
-        <span class="sub">${unitCount(b.items) === 1 ? '1 unit' : unitCount(b.items) + ' units'}${b.flagged ? ` · <span class="dot"></span>${b.flagged} to look at` : ''}</span></button></li>`).join('')}</ul>
+        <span class="sub">${unitCount(b.items) === 1 ? '1 unit' : unitCount(b.items) + ' units'}${b.flagged ? ` · <span class="dot"></span>${b.flagged} to look at` : ''}${lvBuildingSub(b)}</span></button></li>`).join('')}</ul>
     </section>
     <section class="col c-owner"><div class="col-title"><button class="btn link back" data-back="building">‹ Buildings</button><span>Owner</span><span>${owners.length}</span></div>
       <ul class="list">${(() => { const shut = collapsed(); return owners.map((o, i) => { const c = H.compute(o); const g = DEAL_ORDER[dealRank(o)] || o.deal || 'Other', closed = shut.includes(grpKey(state.building, g));
@@ -870,7 +877,7 @@ function stageView(stage) {
         if (closed) return head;
         return `${head}<li class="has-pick"><button class="item" data-acc="${esc(o.acc)}" aria-current="${o.acc === state.acc}">
         <span class="name">${esc(o.owner || 'Owner not on file')}</span><span class="cnt num">${H.moneySigned(c.payout)}</span><span class="unit">${esc(o.parts ? o.unit : H.unitLine(o))}</span>
-        <span class="sub">${o.parts ? `<span class="chip">${o.parts.length} units pooled</span>` : ''}${H.parseSplit(o.split).length ? `<span class="chip">${H.parseSplit(o.split).length} co-owners</span>` : ''}${o.edited ? '<span class="chip">edited</span>' : ''}${(() => { const ch = c.checks.filter(x => x[1] !== 'Deal to confirm'); return ch.length ? `<span class="chip ${ch.some(x => x[0] === 'bad') ? 'bad' : 'warn'}">${ch.length === 1 ? esc(ch[0][1]) : ch.length + ' checks'}</span>` : ''; })()}</span></button>${dealPicker(o)}</li>`; }).join(''); })()}</ul>
+        <span class="sub">${o.parts ? `<span class="chip">${o.parts.length} units pooled</span>` : ''}${H.parseSplit(o.split).length ? `<span class="chip">${H.parseSplit(o.split).length} co-owners</span>` : ''}${o.edited ? '<span class="chip">edited</span>' : ''}${lvChip(lvFor(o.building, o.acc.split('+')))}${(() => { const ch = c.checks.filter(x => x[1] !== 'Deal to confirm'); return ch.length ? `<span class="chip ${ch.some(x => x[0] === 'bad') ? 'bad' : 'warn'}">${ch.length === 1 ? esc(ch[0][1]) : ch.length + ' checks'}</span>` : ''; })()}</span></button>${dealPicker(o)}</li>`; }).join(''); })()}</ul>
       ${owners.length > 1 ? `<div class="bulk">${state.confirm === bulkKey
         ? `<span class="saved">${bulkLabel} all ${owners.length} in ${esc(state.building)}?</span><button class="btn primary" data-act="bulk-yes">Yes, ${bulkLabel.toLowerCase()} ${owners.length}</button><button class="btn" data-act="confirm-no">Cancel</button>`
         : `<button class="btn" data-act="bulk" data-key="${esc(bulkKey)}">${bulkLabel} all ${owners.length} in this building</button>`}</div>` : ''}
@@ -892,13 +899,122 @@ function statementPanel(s, stage) {
     <div class="who"><b>${esc(s.owner || 'Owner not on file')}</b><span>${esc(s.building)} · ${esc(H.unitLine(s))} · ${esc(s.deal)}</span></div>
     ${s.status === 'draft' && s.parts ? `<button class="btn" data-act="split-units" title="Give each unit its own statement, this month and from now on">Unpool units</button>`
       : s.status === 'draft' && ownerUnitsInBuilding(s).length > 1 ? `<button class="btn" data-act="pool-units" title="Put this owner's units in ${esc(s.building)} on one statement, this month and from now on">Pool units</button>` : ''}
+    <button class="btn" data-act="lv-open" title="Mark that this unit or its building has given notice to leave">Notice</button>
     ${s.status !== 'final' ? `<button class="btn" data-act="pdf">PDF</button>` : ''}${actions}
   </div>
+  ${lvBanner(s)}
   ${c.checks.length ? `<div class="flags">${c.checks.map(([t, m]) => `<span class="chip ${t}">${esc(m)}</span>`).join('')}</div>` : ''}
   ${editable ? `<div class="edit-tip">Blue boxes are editable. Changes save as you type. <span id="saved" class="saved"></span></div>` : ''}
   ${earningsNote(s, c)}
   <div class="paper-wrap">${paper(s, c, editable)}</div>
   ${sourcePanel(s, editable)}`;
+}
+
+/* ------------------------------------------------------------------ notice periods
+   Planning only: when a unit or a whole building has given notice to leave. Office screens only,
+   never on the owner's PDF. config/leaving { list: { 'u:<acc>' | 'b:<building>': { kind, acc, building, given, ends, note, at, by } } } */
+const lvList = () => Object.values(state.leaving || {}).filter(n => n && n.ends);
+const lvDate = (ymd, yr) => { const [y, m, d] = String(ymd || '').split('-').map(Number); return y ? new Date(y, m - 1, d).toLocaleDateString('en-ZA', Object.assign({ day: 'numeric', month: 'short' }, yr === false ? {} : { year: 'numeric' })) : ''; };
+function lvDays(n) { const [y, m, d] = n.ends.split('-').map(Number), t = new Date(); return Math.round((new Date(y, m - 1, d) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000); }
+function lvLeft(n) {
+  const d = lvDays(n);
+  if (d < 0) return 'left';
+  if (d === 0) return 'leaves today';
+  if (d <= 45) return d === 1 ? '1 day left' : d + ' days left';
+  const mo = Math.round(d / 30.44); return mo + ' months left';
+}
+function lvWhat(n) {
+  if (n.kind === 'building') return n.building + ' (whole building)';
+  const r = H.byAcc.get(n.acc); return r ? r.property + ' · ' + unitName(r) : n.building + ' · ' + n.acc;
+}
+function lvOwner(acc) { const r = H.byAcc.get(acc); if (!r) return ''; const u = H.resolveUnit(r, ownMonth(), ctx()); return u && u.ownerId ? ((H.ownerBook(state.ownersSaved)[u.ownerId] || {}).name || '') : ''; }
+// notices that touch a statement: its building's and each of its units'
+function lvFor(building, accs) { const L = state.leaving || {}; return [L['b:' + building], ...(accs || []).map(a => L['u:' + a])].filter(n => n && n.ends); }
+function lvChip(ns, short) {
+  if (!ns.length) return '';
+  const n = ns.slice().sort((a, b) => a.ends.localeCompare(b.ends))[0], gone = lvDays(n) < 0;
+  return `<span class="chip ${gone ? '' : 'warn'} lv-chip" title="${esc(ns.map(x => (x.kind === 'building' ? 'Whole building' : unitName(H.byAcc.get(x.acc) || { unit: x.acc })) + ': notice given ' + lvDate(x.given) + ', last day ' + lvDate(x.ends) + (x.note ? '. ' + x.note : '')).join('\n'))}">${gone ? 'Left' : 'Notice'}${short ? '' : ` · ${gone ? '' : 'leaves '}${esc(lvDate(n.ends, false))}`}</span>`;
+}
+function lvBanner(s) {
+  const ns = lvFor(s.building, s.acc.split('+'));
+  return ns.map(n => { const gone = lvDays(n) < 0;
+    return `<div class="note ${gone ? 'info' : 'warn'} lv-bar"><div><b>${n.kind === 'building' ? `${esc(s.building)} has given notice` : `${esc(s.parts ? unitName(H.byAcc.get(n.acc) || { unit: n.acc }) : H.unitLine(s))} has given notice`}</b>
+      · last day ${esc(lvDate(n.ends))} (${esc(lvLeft(n))})${n.given ? ` · notice received ${esc(lvDate(n.given))}` : ''}${n.note ? `<br><span class="saved">${esc(n.note)}</span>` : ''}</div>
+      <button class="btn link" data-act="lv-edit" data-id="${esc(n.kind === 'building' ? 'b:' + n.building : 'u:' + n.acc)}">Change</button></div>`; }).join('');
+}
+// the planning list: everything on notice, soonest first
+function lvNote(where) {
+  const all = lvList().sort((a, b) => a.ends.localeCompare(b.ends));
+  const open = all.filter(n => lvDays(n) >= 0), past = all.filter(n => lvDays(n) < 0);
+  const add = `<button class="btn link" data-act="lv-new">+ Mark a notice</button>`;
+  if (!all.length) return where === 'owners' ? `<div class="lv-none">${add} <span class="saved">when an owner tells you a unit or a building is leaving, so you can plan for it.</span></div>` : '';
+  const nb = open.filter(n => n.kind === 'building').length, nu = open.length - nb;
+  const row = n => `<li><b>${esc(lvWhat(n))}</b>${n.kind === 'unit' && lvOwner(n.acc) ? ` · ${esc(lvOwner(n.acc))}` : ''} · last day <b>${esc(lvDate(n.ends))}</b> <span class="chip ${lvDays(n) < 0 ? '' : 'warn'}">${esc(lvLeft(n))}</span>${n.given ? ` <span class="saved">notice received ${esc(lvDate(n.given))}</span>` : ''}${n.note ? ` <span class="saved">· ${esc(n.note)}</span>` : ''} <button class="btn link" data-act="lv-edit" data-id="${esc(n.kind === 'building' ? 'b:' + n.building : 'u:' + n.acc)}">Change</button></li>`;
+  const parts = [nb ? `${nb} ${nb === 1 ? 'building' : 'buildings'}` : '', nu ? `${nu} ${nu === 1 ? 'unit' : 'units'}` : ''].filter(Boolean).join(' and ');
+  return `<details class="note warn lv-note"${state.lvOpen ? ' open' : ''}><summary><b>${open.length ? `${parts} on notice` : 'No notices running'}</b>${open.length ? `. Next to leave: ${esc(lvWhat(open[0]))} on ${esc(lvDate(open[0].ends))}` : ''}. Show all</summary>
+    ${open.length ? `<ul>${open.map(row).join('')}</ul>` : ''}
+    ${past.length ? `<div class="subh" style="margin-top:8px">Already left</div><ul>${past.map(row).join('')}</ul>` : ''}
+    <div>${add}</div></details>`;
+}
+function lvBuildingSub(b) {
+  const L = state.leaving || {}, bn = L['b:' + b.name];
+  if (bn && bn.ends) return ` · ${lvChip([bn])}`;
+  const n = new Set(b.items.flatMap(s => s.acc.split('+')).filter(a => { const x = L['u:' + a]; return x && x.ends && lvDays(x) >= 0; })).size;
+  return n ? ` · <span class="chip warn">${n} on notice</span>` : '';
+}
+function lvUnits(building) { return [...H.byAcc.values()].filter(r => r.property === building && r.unit).sort((a, b) => String(a.unit).localeCompare(String(b.unit), undefined, { numeric: true })); }
+function lvDialog() {
+  const m = state.lv; if (!m) return '';
+  const blds = buildingOrder(), units = lvUnits(m.building);
+  const today = new Date(), iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `<div class="overlay"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="lv-h"><div class="panel-h"><h2 id="lv-h">${m.id ? 'Change notice' : 'Mark a notice'}</h2><button class="btn link" data-act="lv-x">Close</button></div><div class="panel-b">
+    <p style="margin:0">For planning. It shows on this site's statement screens and the Final tab, never on the owner's PDF. Statements keep being made until you offboard the owner or remove the unit.</p>
+    <div class="form">
+      <div class="fld"><label for="lv-b">Building</label><select class="ed wide" id="lv-b" data-lv="building" ${m.id ? 'disabled' : ''}>${blds.map(b => `<option ${b === m.building ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></div>
+      <div class="fld"><label for="lv-u">Who gave notice</label><select class="ed wide" id="lv-u" data-lv="acc" ${m.id ? 'disabled' : ''}>
+        <option value="" ${!m.acc ? 'selected' : ''}>The whole building</option>
+        ${m.pool && m.pool.length > 1 ? `<option value="__pool" ${m.acc === '__pool' ? 'selected' : ''}>All ${m.pool.length} units on this statement</option>` : ''}
+        ${units.map(r => { const o = lvOwner(r.acc); return `<option value="${esc(r.acc)}" ${r.acc === m.acc ? 'selected' : ''}>${esc(unitName(r))}${o ? ' · ' + esc(o) : ''}</option>`; }).join('')}</select></div>
+      <div class="fld"><label for="lv-g">Notice received on</label><input class="ed" type="date" id="lv-g" data-lv="given" value="${esc(m.given || '')}" max="${iso(today)}"></div>
+      <div class="fld"><label for="lv-e">Last day with us</label><input class="ed" type="date" id="lv-e" data-lv="ends" value="${esc(m.ends || '')}"><span class="help">The end of the notice period</span></div>
+      <div class="fld" style="grid-column:1/-1"><label for="lv-n">Note (optional)</label><input class="ed" id="lv-n" data-lv="note" value="${esc(m.note || '')}" placeholder="e.g. Selling the unit, 3 months' notice by email" autocomplete="off"></div>
+    </div>
+    ${m.err ? `<div class="note bad">${esc(m.err)}</div>` : ''}
+    <div class="modal-act">${m.id ? `<button class="btn danger" data-act="lv-del" style="margin-right:auto">${state.confirm === 'lv-del' ? 'Yes, remove it' : 'Remove notice'}</button>` : ''}<button class="btn" data-act="lv-x">Cancel</button><button class="btn primary" data-act="lv-save">Save notice</button></div></div></div></div>`;
+}
+async function lvSaveAll(msg) {
+  try { await state.store.saveLeaving(state.leaving); } catch (e) { return toast('Could not save the notice. Check your connection and try again.'); }
+  state.lv = null; state.confirm = null; render(); toast(msg);
+}
+async function lvAction(act, t) {
+  const m = state.lv, L = state.leaving || (state.leaving = {});
+  const today = new Date(), iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  switch (act) {
+    case 'lv-new': { const s = state.acc ? state.statements.get(state.acc) : null;
+      state.lv = { building: (s && s.building) || state.building || buildingOrder()[0], acc: '', given: iso, ends: '', note: '' }; return render(); }
+    case 'lv-open': { const s = state.statements.get(t.dataset.acc || state.acc); if (!s) return;
+      const accs = s.acc.split('+'), have = lvFor(s.building, accs).find(n => n.kind === 'unit') || L['b:' + s.building];
+      if (have) return lvAction('lv-edit', { dataset: { id: have.kind === 'building' ? 'b:' + have.building : 'u:' + have.acc } });
+      state.lv = { building: s.building, acc: accs.length > 1 ? '__pool' : accs[0], pool: accs, given: iso, ends: '', note: '' }; return render(); }
+    case 'lv-edit': { const n = L[t.dataset.id]; if (!n) return;
+      state.lvOpen = !!document.querySelector('.lv-note[open]');
+      state.lv = { id: t.dataset.id, building: n.building, acc: n.kind === 'unit' ? n.acc : '', given: n.given || '', ends: n.ends, note: n.note || '' }; return render(); }
+    case 'lv-x': state.lv = null; state.confirm = null; return render();
+    case 'lv-del': {
+      if (state.confirm !== 'lv-del') { state.confirm = 'lv-del'; return render(); }
+      const n = L[m.id]; delete L[m.id]; return lvSaveAll(`Notice removed for ${lvWhat(n)}`);
+    }
+    case 'lv-save': {
+      if (!m.ends) { m.err = 'Pick the last day with us.'; return render(); }
+      if (m.given && m.given > m.ends) { m.err = 'The last day is before the notice was received.'; return render(); }
+      const base = { given: m.given || '', ends: m.ends, note: String(m.note || '').trim(), at: new Date().toISOString(), by: whoAmI() };
+      const accs = m.id ? (m.acc ? [m.acc] : []) : m.acc === '__pool' ? m.pool : m.acc ? [m.acc] : [];
+      if (accs.length) for (const a of accs) L['u:' + a] = Object.assign({ kind: 'unit', acc: a, building: m.building }, base);
+      else L['b:' + m.building] = Object.assign({ kind: 'building', building: m.building }, base);
+      state.lvOpen = true;
+      return lvSaveAll(`${accs.length > 1 ? accs.length + ' units' : accs.length ? lvWhat(L['u:' + accs[0]]) : m.building} on notice until ${lvDate(m.ends)}`);
+    }
+  }
 }
 
 /* ------------------------------------------------------------------ pool or separate an owner's units */
@@ -1223,6 +1339,7 @@ function finalView() {
       <button class="btn primary big" data-act="zip" ${fin.length ? '' : 'disabled'}>Download all ${pdfCount} as ZIP</button></div>
   </div>
   ${payBreakdown(fin, false)}
+  ${lvNote('final')}
   ${mailOn() && fin.length ? mailCardHtml() : ''}
   ${mailDialog()}
   ${waiting ? `<div class="notes" style="margin:0 0 14px"><div class="note info">${sm.draft ? `${sm.draft} still to review` : ''}${sm.draft && sm.approved ? ' and ' : ''}${sm.approved ? `${sm.approved} waiting for sign-off` : ''}. The ZIP holds final statements only.</div></div>` : ''}
@@ -1656,7 +1773,7 @@ function finalTable(fin) {
   };
   const row = ({ s, p, i }) => {
     const c = H.compute(s), to = mo ? recipientsFor(s, p) : [], k = jobKey(s.acc, i);
-    return `<tr>${mo ? `<td><input type="checkbox" data-sel="${esc(k)}" ${state.sel.has(k) ? 'checked' : ''} ${to.length ? '' : 'disabled'} aria-label="Select ${esc(p ? p.name : (s.owner || s.acc))}"></td>` : ''}<td><b>${esc(p ? p.name : (s.owner || '-'))}</b>${p ? ` <span class="chip">${H.pctText(p.pct)} share</span>` : ''}${s.reopenedAt && !p ? ' <span class="chip" title="Reopened and signed off again">corrected</span>' : ''}</td><td>${esc(s.parts ? s.unit : H.unitLine(s))}</td><td>${esc(s.deal)}${s.deal === 'Fixed rental' ? ' <span class="chip">prepaid</span>' : ''}</td><td>${mo ? emailCell(s, i, to) : esc(p ? '' : (s.email || ''))}</td>
+    return `<tr>${mo ? `<td><input type="checkbox" data-sel="${esc(k)}" ${state.sel.has(k) ? 'checked' : ''} ${to.length ? '' : 'disabled'} aria-label="Select ${esc(p ? p.name : (s.owner || s.acc))}"></td>` : ''}<td><b>${esc(p ? p.name : (s.owner || '-'))}</b>${p ? ` <span class="chip">${H.pctText(p.pct)} share</span>` : ''}${s.reopenedAt && !p ? ' <span class="chip" title="Reopened and signed off again">corrected</span>' : ''}${!p || i === 0 ? ' ' + lvChip(lvFor(s.building, s.acc.split('+'))) : ''}</td><td>${esc(s.parts ? s.unit : H.unitLine(s))}</td><td>${esc(s.deal)}${s.deal === 'Fixed rental' ? ' <span class="chip">prepaid</span>' : ''}</td><td>${mo ? emailCell(s, i, to) : esc(p ? '' : (s.email || ''))}</td>
       <td class="r num">${H.moneySigned(p ? p.amount : c.payout)}</td>
       ${payCell(s, p, i)}
       <td class="r"><button class="btn link" data-act="pdf-acc" data-acc="${esc(s.acc)}"${p ? ` data-i="${i}"` : ''}>PDF</button>${!p || i === 0 ? (locked ? '' : `<button class="btn link" data-act="reopen" data-acc="${esc(s.acc)}">Reopen</button>`) : ''}</td></tr>`;
@@ -1890,6 +2007,7 @@ function ownersView() {
   const cur = o.sel ? book[o.sel] : null;
   return `
   <div class="stage-head"><div><h1>Manage owners</h1><p class="lead" style="margin:0">Who each statement is made out to, and on what deal. Changes start from the month you pick; statements already approved or signed off keep what they had.</p></div></div>
+  ${lvNote('owners')}
   <div class="own" data-level="${o.sel && o.level === 'detail' ? 'detail' : 'list'}">
     <section class="col own-list">
       <div class="search"><input class="ed" id="own-q" placeholder="Search owners or units" value="${esc(o.q)}" autocomplete="off"><button class="btn primary" data-act="own-new">+ Onboard owner</button></div>
@@ -1937,7 +2055,7 @@ function ownerPanel(x, units) {
       <td><select class="ed" data-ou="${esc(acc)}" data-k="deal" aria-label="Deal for ${esc(unitName(u.r))}">${H.DEALS.map(d => `<option ${d === deal ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>${!t.confirmed && !e.deal ? '<span class="chip warn" style="margin-left:6px">to confirm</span>' : ''}</td>
       <td class="r" style="white-space:nowrap">${fixedDeal ? `${sea.on ? `<span class="saved">Seasonal</span>` : `R <input class="ed money" data-ou="${esc(acc)}" data-k="fixed" value="${esc(H.toNum(fixed) || 0)}" inputmode="decimal" aria-label="Fixed amount">`}<div><label class="tick"><input type="checkbox" data-ou="${esc(acc)}" data-k="seasonOn" ${sea.on ? 'checked' : ''}> Peak and off-peak</label></div>` : `<input class="ed small" data-ou="${esc(acc)}" data-k="mgmtPct" value="${esc(+(H.toNum(mg) * 100).toFixed(4))}" inputmode="decimal" aria-label="Management fee"> %`}</td>
       <td style="white-space:nowrap">${fixedDeal ? '<span class="saved">n/a for fixed</span>' : `<label class="tick"><input type="checkbox" data-ou="${esc(acc)}" data-k="chargeCo" ${co ? 'checked' : ''} aria-label="Charge changeover"> R <input class="ed small" data-ou="${esc(acc)}" data-k="coRate" value="${esc(H.toNum(rate))}" inputmode="decimal" aria-label="Changeover per arrival"></label>`}</td>
-      <td>${status}</td>
+      <td>${status}${(n => n.length ? '<br>' + lvChip(n) : '')(lvFor(u.r.property, [acc]))}</td>
       <td class="r" style="white-space:nowrap">${u.next ? `<button class="btn link" data-act="own-undo" data-acc="${esc(acc)}">Cancel change</button>` : `<button class="btn link" data-act="own-move" data-acc="${esc(acc)}">Change owner</button><button class="btn link danger" data-act="own-remove" data-acc="${esc(acc)}">Remove</button>`}</td></tr>${sea && sea.on ? seasonRow(acc, sea) : ''}`;
   }).join('');
   const log = (x.log || []).slice(0, 8);
@@ -3573,6 +3691,7 @@ document.addEventListener('input', e => {
     if (d.k === 'deal' || d.k === 'seasonOn' || d.k.startsWith('sm:')) render();
     return;
   }
+  if (d.lv && state.lv) { state.lv[d.lv] = e.target.value; if (d.lv === 'building') { state.lv.acc = ''; state.lv.pool = null; } if (d.lv === 'building') { state.lv.err = ''; render(); } else if (state.lv.err) { state.lv.err = ''; const nb = $('.dialog .note.bad'); if (nb) nb.remove(); } return; }
   if (d.al && state.alloc) { state.alloc[d.al] = e.target.value; state.alloc.err = ''; if (e.target.tagName === 'SELECT') render(); return; }
   if (d.om) { const m = state.own.modal; if (!m) return; m[d.om] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; m.err = ''; { const nb = $('.dialog .note.bad'); if (nb) nb.remove(); }
     if (d.om === 'building') m.units = [];
@@ -3645,6 +3764,7 @@ document.addEventListener('click', async e => {
   if (act.startsWith('team-')) return teamAction(act, t);
   if (act.startsWith('po-')) return payoutAction(act, t);
   if (act.startsWith('notice-')) return noticeAction(act, t);
+  if (act.startsWith('lv-')) return lvAction(act, t);
   const s = state.acc ? state.statements.get(state.acc) : null;
   const stage = STAGE_BY_TAB[state.tab];
   switch (act) {
