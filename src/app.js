@@ -1040,13 +1040,16 @@ function ownerUnitsInBuilding(s) {
 }
 function poolButton(s) {
   if (s.status !== 'draft') return '';
-  if (s.parts) return `<button class="btn link" data-act="split-units" style="padding-left:0">Separate into one statement per unit</button>`;
   const rows = ownerUnitsInBuilding(s);
+  if (s.parts) { // already pooled: offer to take in the owner's other units in the building that sit on another statement
+    const more = rows.length > s.parts.length ? ` · <button class="btn link" data-act="pool-units">Put all ${rows.length} of ${esc(s.owner || 'this owner')}'s units in ${esc(s.building)} on this statement</button>` : '';
+    return `<button class="btn link" data-act="split-units" style="padding-left:0">Separate into one statement per unit</button>${more}`;
+  }
   if (rows.length < 2) return '';
   return `<button class="btn link" data-act="pool-units" style="padding-left:0">Pool with ${esc(s.owner || 'this owner')}'s other ${rows.length - 1} ${rows.length === 2 ? 'unit' : 'units'} in ${esc(s.building)} (one statement)</button>`;
 }
 async function regroup(s, pool) {
-  const rows = s.parts ? s.parts.map(p => H.byAcc.get(p.acc)) : ownerUnitsInBuilding(s);
+  const rows = s.parts && !pool ? s.parts.map(p => H.byAcc.get(p.acc)) : ownerUnitsInBuilding(s);
   const accs = rows.map(r => r.acc);
   const involved = [...state.statements.values()].filter(x => x.acc.split('+').some(a => accs.includes(a)));
   const locked = involved.filter(x => x.status !== 'draft');
