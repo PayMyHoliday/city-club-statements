@@ -3648,6 +3648,7 @@ function refreshFigures(s) {
   set('radj', c.adj ? `Booking revenue ${H.money(c.revBase)} → ${H.money(c.book)}` : '');
   const a = H.arrangement(s, c); set('arr0', a[0]); set('arr1', a[1]);
   H.shares(s, c.payout).forEach((p, i) => set('split' + i, H.money(p.amount)));
+  { const el = document.querySelector('aside.earn'); if (el) el.outerHTML = earningsNote(s, c); } // "Previous 3 months" note: this month's turnover, payout and %
   const item = document.querySelector(`.item[data-acc="${CSS.escape(s.acc)}"] .num`);
   if (item) item.textContent = H.moneySigned(c.payout);
   const flags = document.querySelector('.flags');
