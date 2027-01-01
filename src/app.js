@@ -348,6 +348,7 @@ async function createOrUpdate() {
   state.busy = ''; state.tab = 'review'; state.building = null; state.acc = null; state.level = 'building';
   render();
   toast(exists ? `${updated} drafts updated, ${kept} left as they were` : `${made} statements ready to review`);
+  if (res.typedExp && res.typedExp.length) toast(`Expenses were typed in by hand on ${res.typedExp.length === 1 ? 'this statement' : 'these statements'}, so the sheet did not replace them: ${res.typedExp.join(', ')}`);
 }
 
 async function saveBlob(filename, blob) {
@@ -462,6 +463,18 @@ function takeLiveRev(cur, f) {
   for (const k of ['rev', 'revOrig', 'direct', 'directOrig', 'revLines', 'live']) cur[k] = f[k];
   if (cur.parts && f.parts) for (const p of cur.parts) { const q = f.parts.find(x => x.acc === p.acc); if (q) Object.assign(p, { rev: q.rev, revOrig: q.revOrig, direct: q.direct, directOrig: q.directOrig }); }
   return co || before !== JSON.stringify([cur.rev, cur.direct, cur.revLines, cur.parts]);
+}
+/* an edited draft still takes a newly uploaded expenses sheet, unless its expenses were typed in by hand
+   (they differ from what the previous sheet gave, or from empty when there was no sheet before) */
+function takeSheetExp(cur, f, prev) {
+  const key = list => JSON.stringify((list || []).map(e => [String(e.label || ''), H.round2(H.toNum(e.amount))]).filter(e => e[0] || e[1]));
+  const oiKey = o => JSON.stringify(o && (o.desc || H.toNum(o.amount)) ? [String(o.desc || ''), H.round2(H.toNum(o.amount))] : null);
+  const before = JSON.stringify([cur.expenses, cur.otherIncome, cur.sheet]);
+  if (key(cur.expenses) !== key(prev ? prev.expenses : [])) return false;
+  cur.expenses = f.expenses;
+  if (oiKey(cur.otherIncome) === oiKey(prev ? prev.otherIncome : null)) cur.otherIncome = f.otherIncome;
+  cur.sheet = f.sheet;
+  return before !== JSON.stringify([cur.expenses, cur.otherIncome, cur.sheet]);
 }
 function b24Card() {
   if (!b24On()) return '';
@@ -2197,6 +2210,7 @@ async function reconcile(id, fresh) {
   // fresh = {rev, exp} from an upload (either may be null); otherwise use what the month was made from
   let src = state.source && state.source.id === id ? state.source : null;
   if (!src) { try { src = await state.store.getSource(id); } catch (e) { src = null; } }
+  const prevExp = src && !src.derived ? src.exp || null : null; // the sheet the drafts were last made from
   if (fresh) {
     src = Object.assign({ id }, src || {}, fresh.rev ? { rev: fresh.rev } : {}, fresh.exp ? { exp: fresh.exp } : {});
     try { await state.store.saveSource(id, src); } catch (e) { /* too big or offline: statements still hold the figures */ }
@@ -2215,6 +2229,7 @@ async function reconcile(id, fresh) {
   const wanted = new Set(groups.map(H.groupKey));
   const writes = [], drops = [];
   let made = 0, updated = 0, kept = 0;
+  const typedExp = []; // edited drafts whose hand-typed expenses were kept over the sheet
   for (const rows of groups) {
     const key = H.groupKey(rows);
     const cur = state.statements.get(key);
@@ -2222,6 +2237,11 @@ async function reconcile(id, fresh) {
       if (cur.status === 'draft') {
         const f = H.newStatement(rows, id, null, null, c); Object.assign(cur, { owner: f.owner, ownerId: f.ownerId, email: f.email, company: f.company, regNo: f.regNo, vatNo: f.vatNo, split: f.split });
         if (src.rev && src.rev.live && fresh && fresh.rev && takeLiveRev(cur, H.newStatement(rows, id, src.rev, null, c))) { logTo(cur, 'Revenue updated from Beds24'); updated++; }
+        if (fresh && fresh.exp) {
+          const f = H.newStatement(rows, id, null, fresh.exp, c);
+          if (takeSheetExp(cur, f, prevExp ? H.newStatement(rows, id, null, prevExp, c) : null)) { logTo(cur, 'Expenses updated from the sheet'); updated++; }
+          else if (f.expenses.length && JSON.stringify(f.expenses) !== JSON.stringify(cur.expenses)) typedExp.push(cur.owner || key);
+        }
         writes.push(cur);
       }
       else if (cur.status === 'approved') { // invoice details only, never the figures
@@ -2246,7 +2266,7 @@ async function reconcile(id, fresh) {
   const meta = monthMeta(id);
   syncExpOutSoon();
   if (meta) { const lo = computeLeftOut(id, src.derived ? null : src); if (lo) meta.leftOut = lo; meta.summary = summarise(); meta.updatedAt = now; await state.store.saveMonth(meta); }
-  return { made, updated, kept, dropped: drops.length };
+  return { made, updated, kept, dropped: drops.length, typedExp };
 }
 
 function ownFormField(k, v) { const f = state.own.form; if (!f) return; if (k.startsWith('se:')) f.splitEmails[k.slice(3)] = v.trim();
