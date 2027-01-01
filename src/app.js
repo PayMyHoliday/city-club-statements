@@ -470,9 +470,10 @@ function takeSheetExp(cur, f, prev) {
   const key = list => JSON.stringify((list || []).map(e => [String(e.label || ''), H.round2(H.toNum(e.amount))]).filter(e => e[0] || e[1]));
   const oiKey = o => JSON.stringify(o && (o.desc || H.toNum(o.amount)) ? [String(o.desc || ''), H.round2(H.toNum(o.amount))] : null);
   const before = JSON.stringify([cur.expenses, cur.otherIncome, cur.sheet]);
-  if (key(cur.expenses) !== key(prev ? prev.expenses : [])) return false;
+  // empty counts as untouched: an earlier upload may have skipped this draft, leaving it with nothing
+  if (key(cur.expenses) !== '[]' && key(cur.expenses) !== key(prev ? prev.expenses : [])) return false;
   cur.expenses = f.expenses;
-  if (oiKey(cur.otherIncome) === oiKey(prev ? prev.otherIncome : null)) cur.otherIncome = f.otherIncome;
+  if (oiKey(cur.otherIncome) === 'null' || oiKey(cur.otherIncome) === oiKey(prev ? prev.otherIncome : null)) cur.otherIncome = f.otherIncome;
   cur.sheet = f.sheet;
   return before !== JSON.stringify([cur.expenses, cur.otherIncome, cur.sheet]);
 }
