@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Josh's Desk · PA workflow (demo)</title>
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* same look as pa/index.html */
+:root { --bg: #f6f5fa; --panel: #fff; --panel2: #f3f2f7; --line: #e7e5ee; --ink: #16151a; --muted: #6b6878; --orchid: #a63fd6; --orchid-soft: #f4e8fb; --err: #d33b3b;
+  --todo: #d33b3b; --doing: #d99a00; --done: #1f9a6c; --shadow: 0 1px 2px rgba(22,21,26,.04), 0 6px 20px rgba(22,21,26,.06); }
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.hidden { display: none !important; }
+.btn { appearance: none; border: 1px solid var(--line); background: var(--panel); cursor: pointer; font-weight: 600; border-radius: 999px; padding: 7px 14px; font-size: 13.5px; }
+.btn:hover { background: var(--panel2); }
+.btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+.btn.ok { color: var(--done); } .btn.danger { color: var(--err); }
+.btn.sm { padding: 4px 10px; font-size: 12.5px; }
+.btn[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.btn:focus-visible, .in:focus-visible { outline: 3px solid var(--orchid); outline-offset: 2px; }
+.in { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+.bar { position: sticky; top: 0; z-index: 5; background: rgba(255,255,255,.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+.top { max-width: 1240px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.home { color: var(--ink); text-decoration: none; font-weight: 600; font-size: 14px; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 16px 60px; }
+h1 { margin: 22px 0 4px; font-size: clamp(22px, 4vw, 30px); letter-spacing: -.4px; }
+h2 { font-size: 17px; margin: 0 0 10px; } h3 { font-size: 14.5px; margin: 0 0 8px; }
+.lede { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
+.demo { background: #fff7e0; border: 1px solid #f2d48a; color: #6d4c00; border-radius: 14px; padding: 10px 14px; font-size: 13.5px; margin: 14px 0; }
+.ctl { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 0 0 14px; }
+.ctl .grp { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ctl .gl { font-size: 12px; font-weight: 600; color: var(--muted); }
+.clock { font-weight: 700; font-variant-numeric: tabular-nums; }
+nav.views { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 16px; }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; box-shadow: var(--shadow); margin: 0 0 14px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+.form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.form .wide { grid-column: 1 / -1; }
+.lab { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 4px; }
+@media (max-width: 700px) { .form { grid-template-columns: 1fr; } }
+.item { border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin: 0 0 10px; background: var(--panel); }
+.item .t { font-weight: 700; margin: 0 0 4px; }
+.item dl { display: grid; grid-template-columns: 110px 1fr; gap: 2px 10px; margin: 6px 0; font-size: 13px; }
+.item dt { color: var(--muted); } .item dd { margin: 0; }
+.acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+.sub { display: grid; gap: 6px; margin-top: 8px; padding: 10px; background: var(--panel2); border-radius: 10px; }
+.chip { display: inline-flex; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--panel2); color: var(--muted); margin: 0 4px 4px 0; }
+.chip.late, .chip.bad { background: #fde8e8; color: var(--err); } .chip.soon { background: #fff3dc; color: #95600a; }
+.chip.good { background: #e3f4ec; color: #146b4a; } .chip.cat { background: var(--orchid-soft); color: #7d2aa6; } .chip.josh { background: #e8eefc; color: #2848a8; }
+.err { color: var(--err); font-size: 13px; }
+.empty { color: var(--muted); font-size: 13px; margin: 0; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+.st-dry-run { color: #2848a8; font-weight: 600; } .st-sent { color: var(--done); font-weight: 600; } .st-failed, .st-alert { color: var(--err); font-weight: 600; } .st-deferred { color: #95600a; font-weight: 600; }
+.flash { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 13.5px; z-index: 20; }
+</style>
+</head>
+<body>
+<header class="bar"><div class="top"><a class="home" href="./">← Josh's Desk</a><span class="chip soon">Demo only · nothing is saved to the desk · nothing is sent</span></div></header>
+<main class="wrap">
+  <h1>PA workflow <span style="color:var(--muted);font-weight:500">(demo)</span></h1>
+  <p class="lede">Suggestions from emails and repeated work go into a review queue. Josh accepts, edits or rejects them. Faaria acknowledges, starts, snoozes, flags blocked and marks done with proof. Josh verifies or sends back. Reminders and escalations are written to a log by a dry-run adapter.</p>
+  <div class="demo">Everything on this page is made-up demo data kept in this browser only. It does not read or write the real task list, sends no email, push or WhatsApp, and there is no scheduler: the reminder check runs when you move the demo clock or press <b>Run reminder check</b>.</div>
+  <div class="ctl">
+    <div class="grp"><span class="gl">Viewing as</span><button class="btn sm" data-role="josh">Josh</button><button class="btn sm" data-role="pa">Faaria (PA)</button></div>
+    <div class="grp"><span class="gl">Demo clock (SA time)</span><span class="clock" id="clock"></span>
+      <button class="btn sm" data-clock="1h">+1 hour</button><button class="btn sm" data-clock="1d">+1 day</button><button class="btn sm" data-clock="9am">Next weekday 09:00</button></div>
+    <div class="grp"><button class="btn sm primary" id="run">Run reminder check</button><button class="btn sm danger" id="reset">Reset demo</button></div>
+  </div>
+  <nav class="views" id="views"></nav>
+  <section id="v"></section>
+</main>
+<script src="workflow.js"></script>
+<script>
+(function () {
+  const F = window.PAFlow, $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const KEY = 'pa-workflow-demo-v1';
+  const NAMES = { josh: 'Josh', pa: 'Faaria' };
+  const PEOPLE = { josh: 'Josh (demo address)', pa: 'Faaria (demo address)' };
+  const CATS = ['Filing', 'Shipping', 'Invoice or statement', 'Property rates', 'Subscription', 'Payment', 'AI tools', 'Other'];
+  const START = Date.parse('2027-01-04T09:00:00+02:00'); // Monday, 09:00
+
+  // ---------------------------------------------------------------- demo data (made up; nothing here is real)
+  function seed() {
+    const now = START, ctxJ = { role: 'josh', by: 'josh', name: 'Josh', now }, ctxP = { role: 'pa', by: 'pa', name: 'Faaria', now };
+    let queue = [];
+    const add = (x, at) => { const r = F.intake(queue, x, { ...ctxP, now: at || now - 36e5 }); if (r.ok) queue = r.queue; };
+    add({ id: 's_filing', title: 'Check annual company filing status', category: 'Filing', counterparty: 'Company registry (demo)',
+      source: { kind: 'email', ref: 'demo-email-001', subject: 'Annual return reminder', from: 'reminders@registry.example', receivedAt: '2027-01-02' },
+      summary: 'A general reminder that annual returns are due.', uncertainty: 'It does not say whether this year\'s return was already filed. Do not assume it is outstanding.',
+      confidence: 'medium', nextAction: 'Look up the filing status on the registry portal and note the reference shown', due: '2027-01-15' });
+    add({ id: 's_ship', title: 'Confirm release status of shipment DEMO-SHP-001', category: 'Shipping', counterparty: 'Clearing agent (demo)',
+      source: { kind: 'email', ref: 'demo-email-002', subject: 'Shipment DEMO-SHP-001 update', from: 'ops@clearing.example', receivedAt: '2027-01-03' },
+      summary: 'Agent says the shipment has arrived.', uncertainty: 'Not clear whether they still need any documents from us, or whether it is already released.',
+      confidence: 'low', nextAction: 'Ask the agent whether it is released and what, if anything, is still needed', due: '2027-01-07' });
+    add({ id: 's_stmt', title: 'Check supplier statement against our invoices', category: 'Invoice or statement', counterparty: 'Example Supplier (demo)',
+      source: { kind: 'email', ref: 'demo-email-003', subject: 'Statement December', from: 'accounts@supplier.example', receivedAt: '2027-01-03' },
+      summary: 'Monthly statement attached.', uncertainty: 'The balance may include invoices that were already paid. Nothing should be paid from this check.',
+      confidence: 'medium', nextAction: 'Match each line to an invoice and list any differences for Josh', due: '2027-01-12' });
+    add({ id: 's_stmt2', title: 'Check supplier statement against December invoices', category: 'Invoice or statement', counterparty: 'Example Supplier (demo)',
+      source: { kind: 'email', ref: 'demo-email-004', subject: 'Fwd: Statement December', from: 'team@example.test', receivedAt: '2027-01-03' },
+      summary: 'Someone forwarded the same statement.', uncertainty: 'Probably the same as the one above.', confidence: 'low', nextAction: 'Match lines to invoices', due: '2027-01-12' });
+    add({ id: 's_rates', title: 'Check the property rates account for Unit 00 (demo)', category: 'Property rates', counterparty: 'Municipality (demo)',
+      source: { kind: 'recurring', ref: 'demo-rule-rates', subject: 'Monthly rates check' },
+      summary: 'Comes round every month.', uncertainty: 'The amount changes from month to month; a change is not by itself a problem.', confidence: 'high',
+      nextAction: 'Download this month\'s statement, compare it with last month and tell Josh about any change', recurrence: { every: 'month', first: '2027-01-25', lead: 5 } });
+    add({ id: 's_subs', title: 'Review old software subscriptions', category: 'Subscription', counterparty: '',
+      source: { kind: 'email', ref: 'demo-email-005', subject: 'Your subscription renews soon', from: 'billing@saas.example', receivedAt: '2027-01-02' },
+      summary: 'A renewal notice for a tool nobody remembers using.', uncertainty: 'Someone on the team may still use it. Check before anything is cancelled.', confidence: 'low',
+      nextAction: 'List each subscription with when it was last used, and ask Josh which to keep', due: '2027-01-20' });
+    add({ id: 's_ai', title: 'AI assistant usage alert: review the plan', category: 'AI tools', counterparty: 'AI provider (demo)',
+      source: { kind: 'email', ref: 'demo-email-006', subject: 'Usage alert', from: 'billing@ai-provider.example', receivedAt: '2027-01-03' },
+      summary: 'Usage is higher than usual this month.', uncertainty: 'Could be a one-off.', confidence: 'medium', nextAction: 'Decide whether the plan needs changing', due: '2027-01-08' });
+
+    const mk = (f, at) => F.newTask(f, { ...ctxJ, now: at || now - 2 * 864e5 });
+    let t1 = mk({ id: 't_pay', title: 'Pay the agreed supplier balance (demo)', cat: 'Payment', due: '2027-01-08', needsApproval: true, payee: 'Example Supplier (demo)', nextAction: 'Wait for Josh to approve, then pay and attach proof' });
+    t1 = F.act(t1, 'acknowledge', { ...ctxP, now: now - 864e5 });
+    let t2 = mk({ id: 't_muni', title: 'Confirm municipal account contact details (demo)', cat: 'Property rates', due: '2027-01-05', nextAction: 'Get the right contact person for the account' });
+    t2 = F.act(F.act(t2, 'start', { ...ctxP, now: now - 864e5 }), 'block', { ...ctxP, now: now - 864e5 }, { reason: 'Waiting for the municipality to call back', waitingOn: 'Municipality call centre (demo)', followUp: '2027-01-05' });
+    let t3 = mk({ id: 't_courier', title: 'Check courier invoice matches the quote (demo)', cat: 'Invoice or statement', due: '2027-01-06' });
+    t3 = F.act(F.act(t3, 'start', { ...ctxP, now: now - 864e5 }), 'done', { ...ctxP, now: now - 864e5 }, { outcome: 'ok', note: 'Invoice matches the quote line by line.', ref: 'DEMO-INV-42' });
+    let t4 = mk({ id: 't_domain', title: 'Check the domain name renewal date (demo)', cat: 'Subscription', due: '2027-01-03' }, now - 5 * 864e5);
+    t4 = F.act(F.act(t4, 'done', { ...ctxP, now: now - 3 * 864e5 }, { outcome: 'ok', note: 'Renews automatically in June, nothing to do now.', link: 'https://example.test/demo-receipt' }), 'verify', { ...ctxJ, now: now - 2 * 864e5 });
+    let t5 = mk({ id: 't_ins', title: 'Ask the insurer for the renewal documents (demo)', cat: 'Other', due: '2026-12-31', nextAction: 'Email the broker and ask for the schedule' }, now - 6 * 864e5);
+    t5 = F.act(t5, 'start', { ...ctxP, now: now - 5 * 864e5 });
+    const t6 = mk({ id: 't_lease', title: 'Collect the signed lease addendum (demo)', cat: 'Other', due: '2027-01-11', nextAction: 'Ask the tenant to sign and send it back' }, now - 5 * 36e5);
+    return { clock: now, role: 'josh', view: 'review', queue, tasks: [t1, t2, t3, t4, t5, t6], rules: [], log: [], sim: { pushFail: false }, ui: {} };
+  }
+  let S = JSON.parse(localStorage.getItem(KEY) || 'null') || seed();
+  const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+  const ctx = () => ({ role: S.role, by: S.role, name: NAMES[S.role], now: S.clock });
+  const today = () => F.local(S.clock).day;
+  const fmt = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const fmtAt = a => a ? new Date(a).toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  let flashT = 0;
+  function flash(m) { let el = $('.flash'); if (!el) { el = document.createElement('div'); el.className = 'flash'; document.body.append(el); } el.textContent = m; clearTimeout(flashT); flashT = setTimeout(() => el.remove(), 3200); }
+
+  // ---------------------------------------------------------------- the reminder check (what a scheduler would run)
+  function channels() {
+    // Real channels: off until configured and tested. The failing push is a demo switch to show failure handling.
+    const push = S.sim.pushFail
+      ? { name: 'push (simulated failure)', enabled: true, configured: true, tested: true, send: async () => { throw new Error('simulated: push service returned 503'); } }
+      : { name: 'push', enabled: false, configured: false, tested: false };
+    const email = { name: 'email fallback', enabled: false, configured: false, tested: false };
+    return [push, email];
+  }
+  async function check() {
+    const day = today();
+    // 1) repeated work due now becomes tasks (same ids as the desk's Repeated tasks, so never twice)
+    let made = 0;
+    S.rules = S.rules.map(r => {
+      const out = F.dueRepeats(r, day, S.tasks.map(t => t.id));
+      out.make.forEach(m => { S.tasks.push(F.newTask({ id: m.id, title: r.title, notes: r.notes, cat: r.cat, due: m.due, owner: r.owner, nextAction: r.nextAction, payee: r.payee, repeat: r.id, source: { kind: 'recurring', ref: r.id }, needsApproval: r.needsApproval }, { by: 'scheduler', now: S.clock })); made++; });
+      return { ...r, last: out.last };
+    });
+    // 2) reminders and escalations through the adapters
+    const plan = F.planReminders(S.tasks, S.clock);
+    const r = await F.deliver(plan, { now: S.clock, channels: channels(), people: PEOPLE, log: S.log });
+    S.log = r.log; save(); draw();
+    flash(`Check at ${fmtAt(new Date(S.clock).toISOString())}: ${made ? made + ' repeated task(s) made, ' : ''}${r.dry} logged (dry run), ${r.sent} sent, ${r.failed} failed, ${r.deferred} held for quiet hours, ${r.skipped} already done.`);
+  }
+
+  // ---------------------------------------------------------------- views
+  const VIEWS = [['review', 'Review queue'], ['jobs', "Faaria's jobs"], ['overview', 'Overview'], ['log', 'Reminders & delivery log'], ['setup', 'What is switched on']];
+  function draw() {
+    document.querySelectorAll('[data-role]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.role === S.role)));
+    $('#clock').textContent = new Date(S.clock).toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + (F.quietNow(S.clock) ? ' · quiet hours' : '');
+    const b = F.buckets(S.tasks, S.clock);
+    const count = { review: S.queue.filter(q => q.state === 'waiting').length, jobs: S.tasks.filter(t => t.owner !== 'josh' && t.status !== 'done').length, overview: b.overdue.length + b.blocked.length + b.awaiting.length, log: S.log.filter(e => e.status === 'failed' || e.status === 'alert').length };
+    $('#views').innerHTML = VIEWS.map(([k, n]) => `<button class="btn" data-view="${k}" aria-pressed="${S.view === k}">${n}${count[k] ? ` · ${count[k]}` : ''}</button>`).join('');
+    const v = { review: drawReview, jobs: drawJobs, overview: drawOverview, log: drawLog, setup: drawSetup }[S.view] || drawReview;
+    $('#v').innerHTML = v(b);
+  }
+  const srcLine = s => `${esc(s.kind === 'recurring' ? 'Repeated work' : 'Email')}${s.subject ? ': “' + esc(s.subject) + '”' : ''}${s.from ? ' from ' + esc(s.from) : ''}${s.receivedAt ? ', ' + esc(s.receivedAt) : ''} <span class="chip">${esc(s.ref)}</span>`;
+  const whenLine = x => x.recurrence ? `${esc(F.EVERY[x.recurrence.every])} from ${esc(fmt(x.recurrence.first))}, shows ${x.recurrence.lead} day(s) early` : esc(fmt(x.due));
+  const ownerChip = o => o === 'josh' ? '<span class="chip josh">Josh</span>' : '<span class="chip cat">Faaria</span>';
+  const confChip = c => `<span class="chip ${c === 'low' ? 'bad' : c === 'high' ? 'good' : 'soon'}">${esc(c)} confidence</span>`;
+
+  function captureForm() {
+    const e = S.ui.capErr || '';
+    return `<div class="box"><h2>Capture an issue by hand</h2>
+      <p class="empty" style="margin-bottom:10px">From an email or anything that came up. It goes to the queue below for Josh to review. The same email, or the same job in other words, is refused.</p>
+      <form class="form" id="cap">
+        <div class="wide"><label class="lab">What needs doing</label><input class="in" name="title" maxlength="160" placeholder="e.g. Check whether the annual return was filed"></div>
+        <div><label class="lab">Came from</label><select class="in" name="kind"><option value="email">Email</option><option value="recurring">Repeated work</option><option value="manual">Other / phone call</option></select></div>
+        <div><label class="lab">Source reference (email subject and date, link or id)</label><input class="in" name="ref" placeholder="e.g. demo-email-010"></div>
+        <div><label class="lab">From (optional)</label><input class="in" name="from" placeholder="e.g. someone@example.test"></div>
+        <div><label class="lab">Who it is about (optional)</label><input class="in" name="counterparty" placeholder="e.g. Example Supplier (demo)"></div>
+        <div class="wide"><label class="lab">Next action</label><input class="in" name="nextAction" placeholder="The very next concrete step"></div>
+        <div class="wide"><label class="lab">What we are not sure about</label><input class="in" name="uncertainty" placeholder="e.g. Not clear whether this was already paid"></div>
+        <div><label class="lab">Confidence</label><select class="in" name="confidence"><option>medium</option><option>low</option><option>high</option></select></div>
+        <div><label class="lab">Type</label><select class="in" name="category">${CATS.map(c => `<option>${c}</option>`).join('')}</select></div>
+        <div><label class="lab">Due date</label><input class="in" type="date" name="due"></div>
+        <div><label class="lab">…or repeats</label><select class="in" name="every"><option value="">Does not repeat</option>${Object.entries(F.EVERY).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></div>
+        <div><label class="lab">Suggested owner</label><select class="in" name="owner"><option value="pa">Faaria</option><option value="josh">Josh</option></select></div>
+        <div><label class="lab"><input type="checkbox" name="payment"> Involves a payment (Josh approves first)</label></div>
+        <div class="wide acts"><button class="btn primary" type="submit">Add to review queue</button><span class="err">${esc(e)}</span></div>
+      </form></div>`;
+  }
+  function suggestionCard(q) {
+    const editing = S.ui.edit === q.id, rejecting = S.ui.reject === q.id, boss = S.role === 'josh';
+    const dup = q.maybeDuplicateOf && S.queue.find(x => x.id === q.maybeDuplicateOf);
+    return `<div class="item" data-q="${esc(q.id)}">
+      <p class="t">${esc(q.title)}</p>
+      <div>${ownerChip(q.owner)}${confChip(q.confidence)}<span class="chip">${esc(q.category)}</span>${F.isPayment(q) ? '<span class="chip soon">payment: needs Josh\'s approval</span>' : ''}${dup ? `<span class="chip bad">maybe the same as “${esc(dup.title)}”</span>` : ''}</div>
+      <dl><dt>Source</dt><dd>${srcLine(q.source)}</dd><dt>Next action</dt><dd>${esc(q.nextAction)}</dd><dt>When</dt><dd>${whenLine(q)}</dd>
+        <dt>Not sure about</dt><dd>${esc(q.uncertainty || '–')}</dd><dt>Routing</dt><dd>${esc(q.routeReason)}</dd>
+        ${q.log.length > 1 ? `<dt>History</dt><dd>${q.log.map(l => `${esc(l.what)}${l.fields ? ' (' + esc(l.fields.join(', ')) + ')' : ''} by ${esc(NAMES[l.by] || l.by)}`).join(' · ')}</dd>` : ''}</dl>
+      ${boss ? (editing ? `<form class="sub" data-edit="${esc(q.id)}">
+          <label class="lab">Title</label><input class="in" name="title" value="${esc(q.title)}">
+          <label class="lab">Next action</label><input class="in" name="nextAction" value="${esc(q.nextAction)}">
+          <label class="lab">Not sure about</label><input class="in" name="uncertainty" value="${esc(q.uncertainty)}">
+          ${q.recurrence ? '' : `<label class="lab">Due</label><input class="in" type="date" name="due" value="${esc(q.due)}">`}
+          <label class="lab">Owner</label><select class="in" name="owner"><option value="pa" ${q.owner === 'pa' ? 'selected' : ''} ${q.ownerLocked ? 'disabled' : ''}>Faaria${q.ownerLocked ? ' (not for AI work)' : ''}</option><option value="josh" ${q.owner === 'josh' ? 'selected' : ''}>Josh</option></select>
+          <div class="acts"><button class="btn primary sm" type="submit">Save</button><button class="btn sm" type="button" data-qa="cancel">Cancel</button><span class="err">${esc(S.ui.editErr || '')}</span></div></form>`
+        : rejecting ? `<form class="sub" data-rej="${esc(q.id)}"><label class="lab">Why reject it? (kept, so the same email is not suggested again)</label><input class="in" name="reason" placeholder="e.g. Duplicate of the statement check above">
+          <div class="acts"><button class="btn danger sm" type="submit">Reject</button><button class="btn sm" type="button" data-qa="cancel">Cancel</button><span class="err">${esc(S.ui.rejErr || '')}</span></div></form>`
+        : `<div class="acts"><button class="btn ok sm" data-qa="accept">Accept${q.recurrence ? ' as repeated work' : ' as a task'}</button><button class="btn sm" data-qa="edit">Edit</button><button class="btn danger sm" data-qa="reject">Reject…</button></div>`)
+        : '<p class="empty" style="margin-top:6px">Josh reviews this.</p>'}
+    </div>`;
+  }
+  function drawReview() {
+    const waiting = S.queue.filter(q => q.state === 'waiting'), done = S.queue.filter(q => q.state !== 'waiting');
+    return captureForm() + `<div class="box"><h2>Waiting for review (${waiting.length})</h2>${waiting.map(suggestionCard).join('') || '<p class="empty">Nothing waiting.</p>'}</div>
+      <div class="box"><h2>Reviewed (${done.length})</h2>${done.length ? `<table><tr><th>Suggestion</th><th>Result</th><th>By</th><th>When</th></tr>${done.map(q => `<tr><td>${esc(q.title)}<br><span class="empty">${esc(q.source.ref)}</span></td><td>${q.state === 'accepted' ? '<span class="st-sent">Accepted</span>' : `<span class="st-failed">Rejected</span>: ${esc(q.rejectReason)}`}</td><td>${esc(NAMES[q.reviewedBy] || q.reviewedBy)}</td><td>${esc(fmtAt(q.reviewedAt))}</td></tr>`).join('')}</table>` : '<p class="empty">None yet.</p>'}</div>`;
+  }
+  function dueChip(t) {
+    if (!t.due) return '';
+    const d = F.daysBetween(today(), t.due);
+    if (t.status === 'done') return `<span class="chip">due ${esc(fmt(t.due))}</span>`;
+    return d < 0 ? `<span class="chip late">${-d} day${d === -1 ? '' : 's'} overdue</span>` : d === 0 ? '<span class="chip late">due today</span>' : d <= 3 ? `<span class="chip soon">due in ${d} day${d === 1 ? '' : 's'}</span>` : `<span class="chip">due ${esc(fmt(t.due))}</span>`;
+  }
+  function stateChips(t) {
+    const out = [];
+    const st = { todo: 'To do', doing: 'In progress', done: 'Done' }[t.status];
+    out.push(`<span class="chip">${st}</span>`);
+    if (t.status !== 'done' && t.owner !== 'josh') out.push(t.paAck ? `<span class="chip good">acknowledged ${esc(fmtAt(t.paAck.at))}</span>` : '<span class="chip bad">not acknowledged</span>');
+    if (t.blocked) out.push(`<span class="chip bad">blocked: ${esc(t.blocked.reason)}</span>`);
+    if (t.snooze && t.snooze.until > today() && t.status !== 'done') out.push(`<span class="chip soon">snoozed to ${esc(fmt(t.snooze.until))}</span>`);
+    if (t.needsApproval) out.push(t.approval ? `<span class="chip good">payment approved by ${esc(NAMES[t.approval.by] || t.approval.by)}</span>` : '<span class="chip soon">payment waits for Josh\'s approval</span>');
+    if (t.more && t.status !== 'done') out.push(`<span class="chip bad">sent back: ${esc(t.more.text)}</span>`);
+    if (t.status === 'done') out.push(F.verified(t) ? '<span class="chip good">verified by Josh</span>' : '<span class="chip soon">awaiting Josh\'s check</span>');
+    if (t.repeat) out.push('<span class="chip">repeated</span>');
+    return out.join('');
+  }
+  function taskCard(t, mode) {
+    const ui = S.ui.task === t.id ? S.ui.form : '', err = S.ui.task === t.id ? S.ui.taskErr || '' : '';
+    const pa = mode === 'pa', open = t.status !== 'done';
+    let acts = '';
+    if (pa && open) {
+      acts = `<div class="acts">${!t.paAck ? '<button class="btn sm ok" data-ta="acknowledge">Acknowledge</button>' : ''}${t.status === 'todo' ? '<button class="btn sm" data-ta="start">Start</button>' : ''}
+        <button class="btn sm" data-tf="snooze">Snooze…</button>${t.blocked ? '<button class="btn sm" data-ta="unblock">Not blocked any more</button>' : '<button class="btn sm" data-tf="block">Blocked…</button>'}<button class="btn sm primary" data-tf="done">Mark done…</button></div>`;
+      if (ui === 'snooze') acts += `<form class="sub" data-tsub="snooze"><label class="lab">Snooze until</label><input class="in" type="date" name="until" min="${F.addDays(today(), 1)}"><label class="lab">Why (needed if past the due date)</label><input class="in" name="reason"><div class="acts"><button class="btn sm primary">Snooze</button><button class="btn sm" type="button" data-tf="">Cancel</button></div></form>`;
+      if (ui === 'block') acts += `<form class="sub" data-tsub="block"><label class="lab">What is it waiting on?</label><input class="in" name="reason" placeholder="e.g. Waiting for the agent to send the release note"><label class="lab">Waiting on who (optional)</label><input class="in" name="waitingOn"><label class="lab">Chase them on (default: in 2 days)</label><input class="in" type="date" name="followUp" min="${F.addDays(today(), 1)}"><div class="acts"><button class="btn sm primary">Flag as blocked</button><button class="btn sm" type="button" data-tf="">Cancel</button></div></form>`;
+      if (ui === 'done') acts += `<form class="sub" data-tsub="done"><label class="lab">Outcome</label><select class="in" name="outcome"><option value="">Pick one…</option>${Object.entries(F.OUTCOMES).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select>
+        <label class="lab">What you found or did</label><textarea class="in" name="note" rows="2"></textarea><label class="lab">Proof: reference number</label><input class="in" name="ref"><label class="lab">…or a link</label><input class="in" name="link"><label class="lab">…or files attached (demo: how many)</label><input class="in" type="number" min="0" name="files" value="0">
+        <div class="acts"><button class="btn sm primary">Mark done</button><button class="btn sm" type="button" data-tf="">Cancel</button></div></form>`;
+    }
+    if (mode === 'josh') {
+      if (t.status === 'done' && !F.verified(t)) acts = `<div class="acts"><button class="btn sm ok" data-ta="verify">👍 Verify</button><button class="btn sm" data-tf="sendBack">Send back…</button></div>`
+        + (ui === 'sendBack' ? `<form class="sub" data-tsub="sendBack"><label class="lab">What still needs doing?</label><input class="in" name="text"><div class="acts"><button class="btn sm primary">Send back</button><button class="btn sm" type="button" data-tf="">Cancel</button></div></form>` : '');
+      if (open && t.needsApproval && !t.approval) acts = `<div class="acts"><button class="btn sm ok" data-ta="approve">Approve payment (after discussing it)</button></div>`;
+      if (open && t.owner === 'josh') acts += `<div class="acts"><button class="btn sm" data-tf="done">Mark done…</button></div>` + (ui === 'done' ? `<form class="sub" data-tsub="done"><label class="lab">Outcome</label><select class="in" name="outcome">${Object.entries(F.OUTCOMES).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><label class="lab">Note</label><input class="in" name="note"><label class="lab">Reference</label><input class="in" name="ref"><div class="acts"><button class="btn sm primary">Mark done</button></div></form>` : '');
+    }
+    const ev = t.evidence;
+    return `<div class="item" data-t="${esc(t.id)}"><p class="t">${esc(t.title)}</p><div>${ownerChip(t.owner)}${dueChip(t)}${stateChips(t)}</div>
+      <dl>${t.nextAction ? `<dt>Next action</dt><dd>${esc(t.nextAction)}</dd>` : ''}${t.source ? `<dt>Source</dt><dd>${srcLine(t.source)}</dd>` : ''}
+        ${t.blocked ? `<dt>Blocked</dt><dd>${esc(t.blocked.reason)}${t.blocked.waitingOn ? ' · on ' + esc(t.blocked.waitingOn) : ''}${t.followUp ? ' · chase on ' + esc(fmt(t.followUp)) : ''}</dd>` : ''}
+        ${ev ? `<dt>Evidence</dt><dd><b>${esc(F.OUTCOMES[ev.outcome])}.</b> ${esc(ev.note)}${ev.ref ? ' · ref ' + esc(ev.ref) : ''}${ev.link ? ' · ' + esc(ev.link) : ''}${ev.files ? ' · ' + ev.files + ' file(s)' : ''}</dd>` : ''}
+        ${t.notes ? `<dt>Notes</dt><dd>${esc(t.notes)}</dd>` : ''}</dl>${acts}${err ? `<p class="err">${esc(err)}</p>` : ''}</div>`;
+  }
+  function drawJobs() {
+    const mine = S.tasks.filter(t => t.owner !== 'josh');
+    const b = F.buckets(mine, S.clock);
+    const sec = (name, list, note) => `<div class="box"><h2>${name} (${list.length})</h2>${note ? `<p class="empty" style="margin-bottom:8px">${note}</p>` : ''}${list.map(t => taskCard(t, S.role === 'pa' ? 'pa' : 'view')).join('') || '<p class="empty">None.</p>'}</div>`;
+    return (S.role !== 'pa' ? '<div class="demo">This is what Faaria sees. Switch “Viewing as” to Faaria to use the buttons.</div>' : '')
+      + `<div class="grid">${sec('Overdue', b.overdue)}${sec('Due in the next 3 days', b.dueSoon)}${sec('Blocked', b.blocked, 'Stays In progress on the board; not a separate column.')}${sec('Later', b.later)}${sec('Snoozed', b.snoozed, 'Comes back by itself on the snooze date. No reminders until then.')}${sec('Done, waiting for Josh', b.awaiting)}</div>`;
+  }
+  function drawOverview(b) {
+    const sec = (name, list, mode) => `<div class="box"><h2>${name} (${list.length})</h2>${list.map(t => taskCard(t, mode)).join('') || '<p class="empty">None.</p>'}</div>`;
+    const boss = S.role === 'josh' ? 'josh' : 'view';
+    const mineJ = S.tasks.filter(t => t.owner === 'josh' && t.status !== 'done');
+    const approvals = S.tasks.filter(t => t.status !== 'done' && t.needsApproval && !t.approval);
+    const alerts = S.log.filter(e => e.status === 'alert');
+    return (S.role !== 'josh' ? '<div class="demo">This is Josh\'s overview. Switch “Viewing as” to Josh to verify or send back.</div>' : '')
+      + (alerts.length ? `<div class="box" style="border-color:var(--err)"><h2 style="color:var(--err)">Delivery problems (${alerts.length})</h2>${alerts.map(a => `<p class="err">${esc(a.text)} (${esc(a.error)})</p>`).join('')}</div>` : '')
+      + `<div class="grid">${sec('Awaiting your check', b.awaiting, boss)}${sec('Payments waiting for your approval', approvals, boss)}${sec('Overdue', b.overdue, 'view')}${sec('Blocked', b.blocked, 'view')}
+        ${sec('Due in the next 3 days', b.dueSoon, 'view')}${sec('Not acknowledged yet', b.unacknowledged, 'view')}${sec('For you (AI and other Josh work)', mineJ, boss)}${sec('Completed and verified', b.completed, 'view')}</div>
+      <div class="box"><h2>Repeated work (${S.rules.length})</h2>${S.rules.map(r => `<p style="margin:0 0 6px"><b>${esc(r.title)}</b> · ${esc(F.EVERY[r.every])} · next due ${esc(fmt(F.nextDue(r)))}, on the list from ${esc(fmt(F.showFrom(r, F.nextDue(r))))}${r.last ? ' · last made for ' + esc(fmt(r.last)) : ''}</p>`).join('') || '<p class="empty">None yet. Accept the rates suggestion to add one.</p>'}</div>`;
+  }
+  function drawLog() {
+    const rows = S.log.slice().reverse();
+    return `<div class="box"><h2>Reminders &amp; delivery log (${S.log.length})</h2>
+      <p class="empty" style="margin-bottom:10px">Each reminder is logged once a day per task. “dry-run” means it would have been sent, but nothing was. Acknowledged shows when Faaria acknowledged the task after a reminder.</p>
+      <label style="font-size:13px"><input type="checkbox" id="pushFail" ${S.sim.pushFail ? 'checked' : ''}> Demo: pretend a push channel is switched on and failing (to see retries and the alert to Josh)</label>
+      ${rows.length ? `<table style="margin-top:10px"><tr><th>When</th><th>To</th><th>What</th><th>Channel</th><th>Result</th><th>Acknowledged</th></tr>${rows.map(e => `<tr><td>${esc(fmtAt(e.at))}</td><td>${esc(NAMES[e.to] || e.to)}</td><td>${esc(e.text || e.kind)}<br><span class="empty">${esc(e.kind)}</span></td><td>${esc(e.channel || '–')}</td>
+        <td><span class="st-${esc(e.status)}">${esc(e.status)}</span>${e.attempt ? ` · try ${e.attempt}` : ''}${e.error ? `<br><span class="err">${esc(e.error)}</span>` : ''}${e.retryAt ? `<br><span class="empty">retry after ${esc(fmtAt(e.retryAt))}</span>` : ''}${e.note ? `<br><span class="empty">${esc(e.note)}</span>` : ''}</td><td>${esc(fmtAt(e.ackAt))}</td></tr>`).join('')}</table>` : '<p class="empty">Empty. Move the clock or press Run reminder check.</p>'}</div>`;
+  }
+  function drawSetup() {
+    const row = (n, on, why) => `<tr><td><b>${n}</b></td><td>${on ? '<span class="st-sent">On</span>' : '<span class="st-failed">Off</span>'}</td><td>${why}</td></tr>`;
+    return `<div class="box"><h2>What is switched on in this version</h2><table><tr><th>Part</th><th>State</th><th>Notes</th></tr>
+      ${row('Dry-run adapter', true, 'Writes what would be sent into the log. Sends nothing.')}
+      ${row('Push notifications', false, 'Not configured, not tested. Stays off until both are done.')}
+      ${row('Email / WhatsApp fallback', false, 'Not configured for reminders, not tested. The desk\'s existing task emails are untouched.')}
+      ${row('Scheduler', false, 'None. In this demo the check runs when you move the clock. On the real desk, repeated tasks still run only when someone opens the desk.')}
+      ${row('Inbox connection', false, 'None. Suggestions are captured by hand.')}
+      ${row('Real task list', false, 'This page never reads or writes the desk\'s tasks.')}
+      </table><p class="empty" style="margin-top:10px">Reminder rules: acknowledge after ${F.POLICY.ackAfterHours} h (Josh told after ${F.POLICY.ackEscalateHours} h); due tomorrow and due today; overdue daily, Josh told at ${F.POLICY.overdueEscalateDays} days; blocked chased on the follow-up date, Josh told at ${F.POLICY.blockedEscalateDays} days; done but not checked reminds Josh after ${F.POLICY.verifyRemindDays} days; nothing goes out 18:00–08:00 or at weekends; a failed send is retried after ${F.RETRY_MIN.join(', ')} minutes and after ${F.MAX_ATTEMPTS} tries Josh sees a delivery alert.</p></div>`;
+  }
+
+  // ---------------------------------------------------------------- actions
+  function setTask(t) { S.tasks = S.tasks.map(x => x.id === t.id ? t : x); }
+  function doTask(id, action, opts) {
+    const t = S.tasks.find(x => x.id === id); if (!t) return;
+    try {
+      const nt = F.act(t, action, ctx(), opts); setTask(nt);
+      if (action === 'acknowledge' || action === 'start') S.log = F.markAcknowledged(S.log, id, S.clock);
+      S.ui = {}; save(); draw(); flash({ acknowledge: 'Acknowledged', start: 'Started', snooze: 'Snoozed', block: 'Flagged as blocked', unblock: 'Unblocked', done: 'Marked done. Josh will check it.', verify: 'Verified', sendBack: 'Sent back to Faaria', approve: 'Payment approved. Faaria can pay it now.' }[action] || 'Saved');
+    } catch (e) { S.ui = { ...S.ui, task: id, taskErr: e.message }; draw(); }
+  }
+  document.addEventListener('click', e => {
+    const el = e.target.closest('button'); if (!el) return;
+    if (el.dataset.role) { S.role = el.dataset.role; S.ui = {}; if (S.role === 'pa' && S.view === 'overview') S.view = 'jobs'; save(); draw(); return; }
+    if (el.dataset.view) { S.view = el.dataset.view; S.ui = {}; save(); draw(); return; }
+    if (el.dataset.clock) {
+      const k = el.dataset.clock;
+      if (k === '1h') S.clock += 36e5; else if (k === '1d') S.clock += 864e5;
+      else { let c = S.clock; do { c += 36e5; } while (F.local(c).hour !== 9 || F.quietNow(c)); S.clock = c; }
+      check(); return;
+    }
+    if (el.id === 'run') { check(); return; }
+    if (el.id === 'reset') { S = seed(); save(); draw(); flash('Demo reset'); return; }
+    const q = el.closest('[data-q]');
+    if (q && el.dataset.qa) {
+      const item = S.queue.find(x => x.id === q.dataset.q);
+      if (el.dataset.qa === 'edit') S.ui = { edit: item.id };
+      else if (el.dataset.qa === 'reject') S.ui = { reject: item.id };
+      else if (el.dataset.qa === 'cancel') S.ui = {};
+      else if (el.dataset.qa === 'accept') {
+        try {
+          const r = F.acceptSuggestion(item, ctx());
+          S.queue = S.queue.map(x => x.id === item.id ? r.item : x);
+          if (r.task) S.tasks.push(r.task);
+          if (r.rule) S.rules.push(r.rule);
+          flash(r.rule ? 'Added as repeated work. It goes on the list ' + r.rule.lead + ' day(s) before each due date.' : `Added as a task for ${NAMES[r.task.owner]}.`);
+          S.ui = {}; save();
+        } catch (x) { flash(x.message); }
+      }
+      draw(); return;
+    }
+    const t = el.closest('[data-t]');
+    if (t && el.dataset.ta) { doTask(t.dataset.t, el.dataset.ta); return; }
+    if (t && 'tf' in el.dataset) { S.ui = el.dataset.tf ? { task: t.dataset.t, form: el.dataset.tf } : {}; draw(); }
+  });
+  document.addEventListener('change', e => { if (e.target.id === 'pushFail') { S.sim.pushFail = e.target.checked; save(); draw(); } });
+  document.addEventListener('submit', e => {
+    e.preventDefault();
+    const f = e.target, v = Object.fromEntries(new FormData(f).entries());
+    if (f.id === 'cap') {
+      const input = { title: v.title, category: v.category, counterparty: v.counterparty, source: { kind: v.kind, ref: v.ref, from: v.from, receivedAt: today() },
+        nextAction: v.nextAction, uncertainty: v.uncertainty, confidence: v.confidence, suggestedOwner: v.owner, payment: !!v.payment,
+        due: v.every ? '' : v.due, recurrence: v.every ? { every: v.every, first: v.due, lead: 5 } : null };
+      const r = F.intake(S.queue, input, ctx(), S.tasks);
+      if (!r.ok) { S.ui = { capErr: r.problems.join(' ') + (v.every && !v.due ? ' (For repeated work, the due date is the first one.)' : '') }; draw(); return; }
+      S.queue = r.queue; S.ui = {}; save(); draw();
+      flash(r.item.maybeDuplicateOf ? 'Added, flagged as a possible duplicate for Josh to decide.' : `Added to the queue. ${r.item.routeReason}`);
+      return;
+    }
+    if (f.dataset.edit) {
+      const item = S.queue.find(x => x.id === f.dataset.edit);
+      try { const ch = { title: v.title, nextAction: v.nextAction, uncertainty: v.uncertainty, owner: v.owner || item.owner }; if ('due' in v) ch.due = v.due; S.queue = S.queue.map(x => x.id === item.id ? F.editSuggestion(item, ch, ctx()) : x); S.ui = {}; save(); flash('Saved'); }
+      catch (x) { S.ui = { edit: item.id, editErr: x.message }; }
+      draw(); return;
+    }
+    if (f.dataset.rej) {
+      const item = S.queue.find(x => x.id === f.dataset.rej);
+      try { S.queue = S.queue.map(x => x.id === item.id ? F.rejectSuggestion(item, v.reason, ctx()) : x); S.ui = {}; save(); flash('Rejected'); }
+      catch (x) { S.ui = { reject: item.id, rejErr: x.message }; }
+      draw(); return;
+    }
+    if (f.dataset.tsub) {
+      const id = f.closest('[data-t]').dataset.t;
+      doTask(id, f.dataset.tsub, { ...v, files: Number(v.files) || 0 });
+    }
+  });
+  draw();
+  window.__demo = { state: () => S, check }; // for the page test
+})();
+</script>
+</body>
+</html>
