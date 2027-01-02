@@ -67,3 +67,7 @@ window.PA_CATEGORIES = ['Lease', 'Traffic fine', 'Property rates', 'Meeting', 'P
 // Claude on the PA board: reads invoice photos and PDFs and answers questions about a task.
 // Needs ANTHROPIC_API_KEY set in Netlify (project citycluboperations). Set to false to hide it.
 window.PA_CLAUDE = true;
+// PA workflow (review queue, acknowledge / snooze / blocked / done with evidence, Josh's check, overview).
+// OFF until the workflow rules are published. On also needs the database switch paconfig/workflow {on: true}.
+// With it off the desk works exactly as before. Logic: pa/workflow.js. Reminders: scripts/PAReminders.gs (dry run).
+window.PA_WORKFLOW = false;

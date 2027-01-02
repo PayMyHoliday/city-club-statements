@@ -1,0 +1,126 @@
+// DRAFT, NOT PUBLISHED. Josh's Desk PA workflow: Firestore rules for review before launch.
+// Not run in the Firebase emulator (not installed here). landing/pa/workflow.js codes the same limits
+// (mayUpdateTask / mayCreateTask / mayWriteIntake) and tests/authz.test.mjs checks the field lists below match it.
+//
+// Read this against the live rules file before publishing:
+//  * The live file starts with `match /{document=**} { allow read, write: if office(); }`. Firestore rules are OR-ed,
+//    so office logins (both office emails, plus anyone given the "office" role on the Team screen) can still read and
+//    write every desk collection below, whatever these blocks say. That is how Josh's PIN login works on the desk today.
+//    It also means any office login can read the review queue and the reminder log. See the rollout plan, decision D2.
+//  * paBoss() in the live file names one of Josh's two emails; his other one passes through office().
+//  * The workflow limits only apply while paconfig/workflow has on == true, so the switch can be turned off in the
+//    console in seconds (rollback) without republishing rules or deploying the site.
+//
+// Placeholders to fill in at launch (they are not stored in this repository):
+//   PA_EMAIL        the PA's desk email (only she acknowledges her tasks)
+//   SCHEDULER_UID   the Firebase Authentication uid of the reminder script's login. A uid, not an email: an
+//                   email/password account's email is not verified, and a uid can't be claimed by someone else.
+
+    // The @@BEGIN / @@END markers let rules-test/build-candidate.mjs put these blocks into a copy of the live rules.
+    // ---------- add next to paTeam() / paBoss() ----------
+    // @@BEGIN functions
+    function paSched() { return request.auth != null && request.auth.uid == 'SCHEDULER_UID'; }
+    function wfOn() {
+      return exists(/databases/$(database)/documents/paconfig/workflow)
+        && get(/databases/$(database)/documents/paconfig/workflow).data.get('on', false) == true;
+    }
+
+    // @@END functions
+
+    // @@BEGIN new
+    // the switch: the team reads it (the desk follows it), only Josh changes it
+    match /paconfig/{id} {
+      allow read: if paTeam() || paSched();
+      allow write: if paBoss();
+    }
+
+    // @@END new (continued below)
+
+    // ---------- replaces the existing `match /patasks/{id}` block ----------
+    // @@BEGIN patasks
+    match /patasks/{id} {
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      function d() { return request.resource.data; }
+      function approvalOk() {
+        return d().get('approval', null) != null && d().approval.get('amount', -1) == d().get('amount', 0)
+          && d().approval.get('payee', '') == d().get('payee', '');
+      }
+      // the workflow's limits for the team (only while the switch is on)
+      function wfOk() {
+        return !wfOn() || (
+          // Done needs evidence, a later date than the last change, and (for a payment) Josh's approval of this amount and payee
+          (d().status != 'done' || resource.data.status == 'done'
+            || (d().get('evidence', null) != null && d().evidence.outcome in ['ok', 'action', 'issue', 'na']
+                && d().evidence.note is string && d().evidence.note.size() > 0
+                && d().doneAt is string && d().doneAt > resource.data.get('updatedAt', '')
+                && (d().get('needsApproval', false) == false || approvalOk() || d().evidence.outcome == 'na')))
+          // once done, the evidence and date stay as they were (move it back to In progress to change them)
+          && !(resource.data.status == 'done' && d().status == 'done' && changed().hasAny(['evidence', 'doneAt']))
+          // an unapproved payment can't be marked paid through the payment fields either
+          && !(changed().hasAny(['paidOn']) && d().get('paidOn', '') != '' && d().get('needsApproval', false) == true && !approvalOk())
+        );
+      }
+      allow read: if paTeam() || paSched();
+      allow create: if paBoss() && d().createdBy == email()
+        || paTeam() && d().createdBy == email() && d().updatedBy == email() && d().status == 'todo'
+          && d().get('ack', null) == null && d().get('approval', null) == null && d().get('more', null) == null
+          && d().get('evidence', null) == null && d().get('cancelled', null) == null && d().get('routeChecked', false) == false
+        // repeated tasks from the script (only if REPEATS_ENABLED is switched on there): always To do, never checked
+        || paSched() && id.matches('r_.+') && d().status == 'todo' && d().createdBy == 'scheduler' && d().get('routeChecked', false) == false;
+      allow update: if paBoss() && d().updatedBy == email()
+        || paTeam() && d().updatedBy == email()
+          && d().createdBy == resource.data.createdBy && d().createdAt == resource.data.createdAt
+          && !changed().hasAny(/* BOSS_ONLY */ ['ack', 'more', 'approval', 'needsApproval', 'cancelled'])
+          // the team may only clear routeChecked (handing work to Josh); only Josh confirms a route
+          && (!changed().hasAny(['routeChecked']) || d().routeChecked == false)
+          // work can be handed to Josh, never taken from him
+          && (!changed().hasAny(['owner']) || d().owner == 'josh')
+          // on Josh's own tasks (AI items) the team may only comment
+          && (resource.data.get('owner', 'pa') != 'josh' || changed().hasOnly(/* COMMENT_FIELDS */ ['updates', 'updatedAt', 'updatedBy', 'updatedName']))
+          // only the PA acknowledges her tasks, so nobody else can silence her reminders
+          && (!changed().hasAny(['paAck']) || email() == 'PA_EMAIL')
+          && (resource.data.createdBy == email()
+            || changed().hasOnly(/* TEAM_FIELDS */ ['status', 'updates', 'updatedAt', 'updatedBy', 'updatedName', 'doneAt', 'amount', 'payee', 'place', 'paidOn', 'payRef', 'files',
+                 'paAck', 'snooze', 'blocked', 'followUp', 'evidence', 'owner', 'ownerWhy', 'routeChecked']))
+          && wfOk();
+      allow delete: if paBoss();
+    }
+    // @@END patasks
+
+    // @@BEGIN new2
+    // ---------- review queue (new) ----------
+    // the id comes from the email's reference, so a second capture of the same email is an update, which the team can't do
+    match /paintake/{id} {
+      allow read: if paTeam();
+      allow create: if paTeam() && request.resource.data.state == 'waiting' && request.resource.data.capturedBy == email()
+        && request.resource.data.owner in ['pa', 'josh'];
+      allow update, delete: if paBoss();
+    }
+
+    // ---------- reminder and delivery log (new): written only by the script, then only the acknowledged time changes ----------
+    match /padelivery/{id} {
+      allow read: if paTeam() || paSched();
+      allow create: if paSched() && request.resource.data.status in ['dry-run', 'sent', 'failed', 'deferred', 'alert'];
+      allow update: if paSched() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ackAt']);
+      allow delete: if paBoss();
+    }
+
+    // @@END new2
+
+    // ---------- replaces the existing `match /parepeat/{id}` block: the script may read it and move `last` on ----------
+    // @@BEGIN parepeat
+    match /parepeat/{id} {
+      allow read: if paTeam() || paSched();
+      allow write: if paBoss();
+      allow update: if (paTeam() || paSched()) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['last', 'lastAt', 'lastBy']);
+    }
+    // @@END parepeat
+
+    // ---------- not in the first candidate (only when the email channel is switched on and tested) ----------
+    // outbox (only when the email channel is switched on and tested), add to create:
+    //   || paSched() && request.resource.data.kind == 'pareminder' && request.resource.data.status == 'queued'
+    //      && request.resource.data.pdf == '' && request.resource.data.get('cc', []) == []
+    //      && request.resource.data.to.size() == 1 && request.resource.data.to[0] in ['PA_EMAIL', JOSH_EMAIL]
+    //   and read for the script's own emails: || paSched() && resource.data.kind == 'pareminder'
+    // Note: the live outbox rule also lets the accounts login read the whole outbox (can('final')), which includes
+    // the desk's task emails today and would include reminders. See the rollout plan, decision D3.

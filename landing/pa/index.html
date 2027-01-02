@@ -114,6 +114,16 @@ h1 { margin: 0; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spa
 .ackbar .btn { padding: 4px 10px; font-size: 12.5px; }
 .ackbar .btn.ok { background: #e3f4ec; border-color: #bfe3d1; color: #146b4a; }
 .chip.ack { background: #e3f4ec; color: #146b4a; }
+/* PA workflow (only shown when PA_WORKFLOW is on) */
+.chip.wfj { background: #e8eefc; color: #2848a8; }
+.wfbox { border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin: 4px 0 6px; background: var(--panel2); }
+.wfbox p { margin: 0 0 6px; font-size: 13.5px; }
+.wfform { margin-top: 10px; } .wfform .lab { margin-top: 8px; } .wfmore { margin-top: 8px; font-size: 13.5px; } .wfmore summary { cursor: pointer; font-weight: 600; }
+.wfq { display: block !important; } .wfq .rs { margin: 4px 0 0; font-size: 13.5px; }
+.wfgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0 14px; }
+.wfrows li { cursor: pointer; } .wfrows li:hover b { text-decoration: underline; }
+.wftab { width: 100%; border-collapse: collapse; font-size: 12.5px; } .wftab th, .wftab td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.wftab .st-failed, .wftab .st-alert { color: var(--err); font-weight: 600; } .wftab .st-sent { color: var(--done); font-weight: 600; }
 .chip.more { background: #fde8e8; color: var(--err); }
 .colh em { font-style: normal; font-size: 11.5px; font-weight: 600; color: #146b4a; background: #e3f4ec; border-radius: 999px; padding: 1px 8px; }
 .signoff { border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin: 4px 0 6px; background: var(--panel2); }
@@ -301,6 +311,8 @@ table.t tbody tr:hover td { background: var(--panel2); }
     <button type="button" data-view="repeat" aria-pressed="false">Repeated tasks</button>
     <button type="button" data-view="lease" aria-pressed="false" class="hidden own-only">Leases</button>
     <button type="button" data-view="prop" aria-pressed="false" class="hidden own-only">Property</button>
+    <button type="button" data-view="intake" aria-pressed="false" class="hidden wf-only">Review queue</button>
+    <button type="button" data-view="flow" aria-pressed="false" class="hidden wf-only">Overview</button>
     <button type="button" class="navflip noprint" id="navflip" title="Show this menu down the left or along the top"></button>
   </nav>
   <div id="app"><p class="loading">Loading the tasks…</p></div>
@@ -310,12 +322,15 @@ table.t tbody tr:hover td { background: var(--panel2); }
   <div id="v-repeat" class="hidden"></div>
   <div id="v-lease" class="hidden"></div>
   <div id="v-prop" class="hidden"></div>
+  <div id="v-intake" class="hidden"></div>
+  <div id="v-flow" class="hidden"></div>
 </main>
 
 <script src="../config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@12.19.0/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@12.19.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@12.19.0/firebase-firestore-compat.js"></script>
+<script src="workflow.js"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s);
@@ -462,8 +477,10 @@ table.t tbody tr:hover td { background: var(--panel2); }
     $('#views').onclick = e => { if (e.target.closest('#navflip')) { navSide(!document.body.classList.contains('sidenav')); return; } const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); };
     navSide(store.get('pa-nav') === 'side');
     document.querySelectorAll('.own-only').forEach(b => b.classList.toggle('hidden', !me.owner || PREVIEW));
+    document.querySelectorAll('.wf-only').forEach(b => b.classList.toggle('hidden', !WF));
     startRepeats();
-    setView(['pay', 'recap', 'rent', 'repeat'].concat(me.owner && !PREVIEW ? ['lease', 'prop'] : []).includes(location.hash.slice(1)) ? location.hash.slice(1) : 'board');
+    if (WF_CODE) watchWorkflowSwitch(); // reads paconfig/workflow only when config.js turns the workflow on
+    setView(['pay', 'recap', 'rent', 'repeat'].concat(me.owner && !PREVIEW ? ['lease', 'prop'] : [], WF ? ['intake', 'flow'] : []).includes(location.hash.slice(1)) ? location.hash.slice(1) : 'board');
     db.collection('rentinv').onSnapshot(snap => {
       rents = snap.docs.map(d => ({ id: d.id, ...d.data() })); rentErr = '';
       if (view === 'rent') drawRent();
@@ -547,6 +564,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
         amount: num($('#a-amt').value), payee: $('#a-payee').value.trim(), place: $('#a-place').value.trim(), paidOn: '', payRef: '', files: 0, cc: cc.list,
         updates: [entry('', { kind: 'created' })], ...stamp()
       };
+      if (WF) { const r = wfRoute(doc.title, doc.notes); doc.owner = r.owner; if (r.owner === 'josh') { doc.ownerWhy = r.reason; if (r.check) doc.routeChecked = false; } } // AI work goes to Josh, and the PA is not emailed about it
       let ref = null;
       try {
         ref = await col.add(doc);
@@ -592,6 +610,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
       <p class="t">${esc(t.title)}</p>
       <div class="meta">${t.urgent && t.status !== 'done' ? '<span class="chip urg">Urgent</span>' : ''}<span class="chip cat">${esc(t.cat || 'Other')}</span>${dueChip(t)}${payChip(t)}${t.files ? `<span class="chip">${t.files} file${t.files === 1 ? '' : 's'}</span>` : ''}</div>
       ${cx ? `<div class="meta" style="margin-top:6px"><span class="chip cxc">Cancelled by ${esc(first(cx.name))}</span></div>` : ''}
+      ${WF && !cx ? wfChips(t) : ''}
       ${ackOf(t) || moreOf(t) ? `<div class="meta" style="margin-top:6px">${ackOf(t) ? `<span class="chip ack">👍 ${esc(first(t.ack.name))} signed off</span>` : ''}${moreOf(t) ? `<span class="chip more">${esc(first(t.more.name))}: needs more</span>` : ''}</div>` : ''}
       ${lw ? `<p class="last"><b>${esc(lw.name)}:</b> ${esc(lw.text)} · ${esc(ago(lw.at))}</p>` : ''}
     </button>`;
@@ -649,6 +668,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
 
   // ---------- changes ----------
   async function setStatus(t, st) {
+    if (WF && st === 'done' && !me.owner) { wfNeedEvidence(t); return; } // with the workflow on, the PA marks Done with evidence
     const ch = { status: st, updates: firebase.firestore.FieldValue.arrayUnion(entry('', { kind: 'status', status: st })), ...stamp() };
     if (st === 'done') { ch.doneAt = new Date().toISOString(); if (toPay(t)) ch.paidOn = isoDay(new Date()); }
     try { await col.doc(t.id).update(ch); markSeen({ id: t.id, updatedAt: ch.updatedAt }); if (st === 'done') tellBoss(t, ''); }
@@ -658,14 +678,17 @@ table.t tbody tr:hover td { background: var(--panel2); }
   // ---------- Josh signs off a done task, or sends it back ----------
   let moreFor = '';
   async function signOff(t, on) {
-    const ch = { ack: on ? { at: new Date().toISOString(), by: me.email, name: me.name } : null,
+    // the sign-off is dated after the Done even when this computer's clock is behind the one that marked it Done
+    // (workflow switch only, so the desk is unchanged with it off; the same clock problem exists there today)
+    const ackAt = !WF || Date.now() > (Date.parse(t.doneAt || '') || 0) ? new Date().toISOString() : new Date(Date.parse(t.doneAt) + 1).toISOString();
+    const ch = { ack: on ? { at: ackAt, by: me.email, name: me.name } : null,
       updates: firebase.firestore.FieldValue.arrayUnion(entry('', { kind: on ? 'ack' : 'unack' })), ...stamp() };
     try { await col.doc(t.id).update(ch); markSeen({ id: t.id, updatedAt: ch.updatedAt }); }
     catch (x) { alert('Not saved: ' + (x.code || x.message)); draw(); }
   }
   async function sendBack(t, text, st) {
     const now = new Date();
-    const ch = { status: st, ack: null, more: { at: now.toISOString(), by: me.email, name: me.name, text },
+    const ch = { status: st, ack: null, more: { at: now.toISOString(), by: me.email, name: me.name, text }, ...(WF ? { followUp: PF.addDays(PF.local(now).day, 2) } : {}),
       updates: firebase.firestore.FieldValue.arrayUnion(entry(text, { more: true }), entry('', { kind: 'status', status: st, at: new Date(now.getTime() + 1).toISOString() })), ...stamp() };
     await col.doc(t.id).update(ch);
     markSeen({ id: t.id, updatedAt: ch.updatedAt });
@@ -734,6 +757,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
   }
   let editing = false;
   function feedItem(u) {
+    if (WF && WF_FEED[u.kind]) return `<li class="sys">${WF_FEED[u.kind](u)} · ${esc(ago(u.at))}</li>`;
     if (u.kind === 'created') return `<li class="sys">Added by ${esc(u.name)} · ${esc(ago(u.at))}</li>`;
     if (u.kind === 'status') return `<li class="sys">${esc(u.name)} moved it to <b>${esc(stName(u.status))}</b> · ${esc(ago(u.at))}</li>`;
     if (u.kind === 'file') return `<li class="sys">${esc(u.name)} attached <b>${esc(u.text)}</b> · ${esc(ago(u.at))}</li>`;
@@ -821,6 +845,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
             <div class="row"><label class="lab" for="s-st" style="margin:0">Move it back to</label><select class="in" id="s-st" style="width:auto"><option value="todo">To do</option><option value="doing">In progress</option></select>
             <button class="btn primary" type="submit" id="s-send">Send back</button><button class="btn" type="button" id="s-cancel">Cancel</button></div>
             <p class="err" id="s-err" role="alert"></p></form>` : ''}</div>` : ''}
+        ${WF ? wfSection(t) : ''}
         <span class="lab">Status</span>
         <div class="seg" id="d-st">${STATUSES.map(s => `<button type="button" data-st="${s.id}" style="--c:${s.c}" aria-pressed="${(t.status === 'waiting' ? 'doing' : t.status) === s.id}">${s.name}</button>`).join('')}</div>
         ${me.owner && !PREVIEW && !cxOf(t) ? `<div class="row" style="margin-top:8px"><button class="btn" type="button" id="c-open">Cancel task…</button></div>
@@ -844,6 +869,8 @@ table.t tbody tr:hover td { background: var(--panel2); }
       const amount = num($('#p-amt').value), paidOn = paidToday ? isoDay(new Date()) : $('#p-paid').value || '';
       const ch = { amount, paidOn, payee: $('#p-payee').value.trim(), place: $('#p-place').value.trim(), payRef: $('#p-ref').value.trim(), ...stamp() };
       const was = isPaid(t);
+      // workflow: a payment Josh has to approve can't be marked paid before he approved this amount and payee
+      if (WF && !me.owner && paidOn && t.needsApproval && !PF.approvalOk({ ...t, amount, payee: ch.payee })) { $('#p-err').textContent = t.approval ? 'The amount or payee is not what Josh approved. He needs to approve it again.' : 'Josh has not approved this payment yet. Discuss it with him first.'; return; }
       const note = amount && paidOn && !was ? `paid ${money(amount)}${ch.payee ? ' to ' + ch.payee : ''} on ${fmtDay(paidOn)}` : 'updated the payment details';
       ch.updates = firebase.firestore.FieldValue.arrayUnion(entry(note, { kind: 'pay' }));
       $('#p-save').disabled = true;
@@ -865,6 +892,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
     if (AI) wireAi(t, canEdit);
     $('#d-x').onclick = closeDrawer;
     loadMails(t);
+    if (WF) wireWf(t);
     if ($('#d-edit')) $('#d-edit').onclick = () => { editing = true; drawDrawer(t); };
     $('#d-st').onclick = e => { const b = e.target.closest('[data-st]'); if (b && b.dataset.st !== t.status) setStatus(t, b.dataset.st); };
     if ($('#c-open')) {
@@ -899,6 +927,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
       if (moreFor === t.id && $('#s-more')) { moreFor = ''; showMore(); }
     }
     async function post(done) {
+      if (done && WF && !me.owner) { if ($('#d-say').value.trim()) await post(false); wfNeedEvidence(t); return; }
       const text = $('#d-say').value.trim();
       if (!text && !done) { $('#d-say').focus(); return; }
       const adds = []; if (text) adds.push(entry(text));
@@ -1164,6 +1193,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
             const t = { title: r.title, notes: r.notes || '', cat: r.cat || 'Other', due, urgent: false, status: 'todo', repeat: r.id,
               createdAt: at, createdBy: me.email, createdName: me.name, amount: num(r.amount), payee: r.payee || '', place: r.place || '',
               paidOn: '', payRef: '', files: 0, cc: Array.isArray(r.cc) ? r.cc : [], updates: [entry('', { kind: 'created' })], ...stamp() };
+            if (WF) { const rr = wfRoute(r.title, r.notes); t.owner = r.owner === 'josh' ? 'josh' : rr.owner; if (r.owner !== 'josh' && rr.owner === 'josh') { t.ownerWhy = rr.reason; if (rr.check) t.routeChecked = false; } if (r.nextAction) t.nextAction = r.nextAction; if (r.needsApproval) t.needsApproval = true; if (r.source) t.source = r.source; }
             await col.doc(id).set(t);
             notifyPA(id, t).catch(() => {});
           }
@@ -1243,6 +1273,284 @@ table.t tbody tr:hover td { background: var(--panel2); }
     });
   }
 
+  // ---------- PA workflow (review queue, the PA's steps with evidence, Josh's check, overview) ----------
+  // Off unless config.js sets window.PA_WORKFLOW = true. With it off the desk behaves exactly as before.
+  // The rules live in workflow.js (tested in landing-src/pa-workflow/tests). Needs the draft rules in
+  // landing-src/pa-workflow/firestore.workflow.rules published before it is switched on.
+  // Two switches: config.js (needs a deploy) and the database document paconfig/workflow {on: true} that Josh can
+  // flip in the Firebase console in seconds. The workflow shows only while both are on; if the document can't be
+  // read, it stays off. With config.js off the desk never reads paconfig, paintake or padelivery.
+  const WF_CODE = window.PA_WORKFLOW === true && !!window.PAFlow;
+  let WF = false, wfStop = [];
+  const PF = window.PAFlow;
+  const icol = db.collection('paintake');   // review queue
+  const dcol = db.collection('padelivery'); // reminder / delivery log (written by scripts/PAReminders.gs)
+  let intake = null, intakeErr = '', dlog = [], dlogErr = '', wfEdit = '', wfRej = '', wfCapErr = '', wfMsg = '', wfForm = '', wfFor = '';
+  const wfPA = () => low((NOTIFY.pa || NOTIFY.email || ''));
+  const wfCtx = () => ({ role: me.owner ? 'josh' : 'pa', by: me.email, name: me.name, now: Date.now(), paEmail: wfPA() });
+  const wfWho = () => ({ role: me.owner ? 'boss' : 'team', email: me.email });
+  const wfOpen = t => t.status !== 'done';
+  const WF_FEED = {
+    acknowledged: u => `${esc(u.name)} acknowledged it`, snoozed: u => `${esc(u.name)} snoozed it until ${esc(fmtDay(u.until))}${u.text ? ': ' + linkify(u.text) : ''}`,
+    unsnoozed: u => `${esc(u.name)} took it out of snooze`, blocked: u => `${esc(u.name)} flagged it <b>blocked</b>: ${linkify(u.text)}${u.waitingOn ? ' (waiting on ' + esc(u.waitingOn) + ')' : ''}`,
+    unblocked: u => `${esc(u.name)} says it is no longer blocked${u.text ? ': ' + linkify(u.text) : ''}`, approved: u => `${esc(u.name)} approved the payment${u.text ? ': ' + linkify(u.text) : ''}`,
+    note: u => `<b>${esc(u.name)}</b>: ${linkify(u.text)}`
+  };
+  function watchWorkflowSwitch() {
+    db.collection('paconfig').doc('workflow').onSnapshot(s => setWorkflow(!!s.exists && (s.data() || {}).on === true), () => setWorkflow(false));
+  }
+  function setWorkflow(on) {
+    if (on === WF) return;
+    WF = on;
+    document.querySelectorAll('.wf-only').forEach(b => b.classList.toggle('hidden', !WF));
+    if (WF) { startWorkflow(); const h = location.hash.slice(1); if (['intake', 'flow'].includes(h) && view === 'board') setView(h); }
+    else { wfStop.forEach(f => f()); wfStop = []; intake = null; dlog = []; if (view === 'intake' || view === 'flow') setView('board'); }
+    if (tasksIn) { render(); const t = open && tasks.find(x => x.id === open); if (t) drawDrawer(t); }
+  }
+  function startWorkflow() {
+    wfStop.push(icol.onSnapshot(q => { intake = q.docs.map(d => ({ id: d.id, ...d.data() })); intakeErr = ''; if (view === 'intake') drawIntake(); drawViewsCount(); },
+      e => { intakeErr = e.code || 'error'; intake = intake || []; if (view === 'intake') drawIntake(); }));
+    wfStop.push(dcol.onSnapshot(q => { dlog = q.docs.map(d => ({ id: d.id, ...d.data() })); dlogErr = ''; if (view === 'flow') drawFlow(); },
+      e => { dlogErr = e.code || 'error'; if (view === 'flow') drawFlow(); }));
+  }
+  function drawViewsCount() {
+    const b = document.querySelector('[data-view="intake"]'); if (!b) return;
+    const n = (intake || []).filter(x => x.state === 'waiting').length;
+    b.textContent = 'Review queue' + (n ? ` · ${n}` : '');
+  }
+  // new tasks: anything about AI goes to Josh (and Faaria is not emailed about it). Words only catch the obvious
+  // cases, so a task that only might be about AI also starts with Josh, in his "Routing to check" list.
+  const wfRoute = (title, notes) => PF.route({ title, notes });
+  const wfOwner = (title, notes) => wfRoute(title, notes).owner;
+  function wfChips(t) {
+    if (!WF) return '';
+    const c = [];
+    if (t.owner === 'josh') c.push(`<span class="chip wfj">${t.routeChecked === false ? 'For Josh to check' : 'For Josh'}</span>`);
+    if (wfOpen(t) && t.owner !== 'josh' && !t.paAck) c.push('<span class="chip late">Not acknowledged</span>');
+    if (wfOpen(t) && t.blocked) c.push(`<span class="chip late" title="${esc(t.blocked.reason)}">Blocked</span>`);
+    if (wfOpen(t) && t.snooze && t.snooze.until > isoDay(new Date())) c.push(`<span class="chip soon">Snoozed to ${esc(fmtDay(t.snooze.until))}</span>`);
+    if (wfOpen(t) && t.needsApproval && !t.approval) c.push('<span class="chip soon">Needs Josh\'s OK to pay</span>');
+    return c.length ? `<div class="meta" style="margin-top:6px">${c.join('')}</div>` : '';
+  }
+  // one step through workflow.js, checked against the same limits as the draft rules, then saved
+  async function wfAct(t, action, opts) {
+    const nt = PF.act(t, action, wfCtx(), opts || {});
+    const why = PF.mayUpdateTask(wfWho(), t, nt, { paEmail: wfPA() }); if (why) throw new Error(why);
+    const { set, newUpdates } = PF.taskPatch(t, nt);
+    const ch = { ...set, ...stamp() };
+    if (newUpdates.length) ch.updates = firebase.firestore.FieldValue.arrayUnion(...newUpdates.map(u => ({ ...u, name: me.name })));
+    await col.doc(t.id).update(ch);
+    markSeen({ id: t.id, updatedAt: ch.updatedAt });
+    if (action === 'done') tellBoss(t, (opts || {}).note || '');
+    return nt;
+  }
+  // the PA tried to mark a task Done another way (drag, status button, "Post and mark Done"): ask for the evidence first
+  function wfNeedEvidence(t) {
+    wfFor = t.id; wfForm = 'wf-done'; wfMsg = 'To mark it Done, say what the outcome was and add proof.';
+    if (open !== t.id) openDrawer(t.id); else drawDrawer(tasks.find(x => x.id === t.id) || t);
+    const f = $('#wf-done'); if (f) f.scrollIntoView({ block: 'center' });
+  }
+  function wfSection(t) {
+    if (wfFor !== t.id) { wfFor = t.id; wfForm = ''; wfMsg = ''; } // another task: start clean
+    const hid = id => wfForm === id ? '' : ' hidden';
+    const ev = t.evidence, live = !PREVIEW, isOpen = wfOpen(t);
+    const paCan = live && isOpen && !me.owner && t.owner !== 'josh';
+    const iCan = live && isOpen && (paCan || me.owner);
+    const info = [
+      t.owner === 'josh' ? `<p><b>For Josh${t.routeChecked === false ? ', to check' : ''}.</b> ${esc(t.ownerWhy || 'Josh handles this one.')}</p>` : '',
+      t.nextAction ? `<p><b>Next step:</b> ${linkify(t.nextAction)}</p>` : '',
+      t.source && t.source.ref ? `<p><b>From:</b> ${esc(t.source.kind === 'recurring' ? 'Repeated work' : t.source.kind === 'email' ? 'Email' : 'Other')}${t.source.subject ? ' “' + esc(t.source.subject) + '”' : ''} · <span class="chip">${esc(t.source.ref)}</span></p>` : '',
+      t.paAck ? `<p>Acknowledged ${esc(ago(t.paAck.at))}.</p>` : (isOpen && t.owner !== 'josh' ? '<p><b>Not acknowledged yet.</b></p>' : ''),
+      isOpen && t.blocked ? `<p><b>Blocked:</b> ${linkify(t.blocked.reason)}${t.blocked.waitingOn ? ' · waiting on ' + esc(t.blocked.waitingOn) : ''}${t.followUp ? ' · chase on ' + esc(fmtDay(t.followUp)) : ''}</p>` : '',
+      isOpen && t.snooze && t.snooze.until > isoDay(new Date()) ? `<p><b>Snoozed</b> until ${esc(fmtDay(t.snooze.until))}${t.snooze.reason ? ': ' + esc(t.snooze.reason) : ''}</p>` : '',
+      t.needsApproval ? (t.approval ? `<p>Payment approved by ${esc(t.approval.by === me.email ? 'you' : 'Josh')} ${esc(ago(t.approval.at))}${t.approval.text ? ': ' + esc(t.approval.text) : ''}</p>` : '<p><b>Payment:</b> waits for Josh to approve it after you have discussed it.</p>') : '',
+      ev ? `<p><b>Evidence:</b> ${esc(PF.OUTCOMES[ev.outcome] || ev.outcome)}. ${linkify(ev.note)}${ev.ref ? ' · ref ' + esc(ev.ref) : ''}${ev.link ? ' · ' + linkify(ev.link) : ''}${ev.files ? ' · ' + pl(ev.files, 'file') : ''}</p>` : ''
+    ].join('');
+    const btn = (id, txt, cls) => `<button class="btn${cls ? ' ' + cls : ''}" type="button" id="${id}">${txt}</button>`;
+    const min = isoDay(new Date(Date.now() + 864e5));
+    return `<span class="lab">Workflow</span><div class="wfbox" id="wf">${info || '<p>No workflow details yet.</p>'}
+      ${live && me.owner && isOpen && t.owner === 'josh' && t.routeChecked === false ? `<div class="row">${btn('wf-keep', 'Keep it: I do this one', 'ok')}${PF.route(t).locked ? '' : btn('wf-give', `Not AI: give it to ${esc(NOTIFY.name || 'the PA')}`)}</div>` : ''}
+      ${iCan ? `<div class="row">${!t.paAck && t.owner !== 'josh' && me.email === wfPA() ? btn('wf-ack', 'Acknowledge', 'ok') : ''}${t.status === 'todo' ? btn('wf-start', 'Start') : ''}
+        ${btn('wf-sn', t.snooze && t.snooze.until > isoDay(new Date()) ? 'Change snooze…' : 'Snooze…')}${t.blocked ? btn('wf-unb', 'Not blocked any more') : btn('wf-bl', 'Blocked…')}${btn('wf-dn', 'Mark done with evidence…', 'primary')}${paCan ? btn('wf-hj', 'This is for Josh…') : ''}</div>` : ''}
+      ${live && me.owner && isOpen && t.needsApproval && !t.approval ? `<div class="row">${btn('wf-ok', 'Approve payment (after discussing it)', 'ok')}</div>` : ''}
+      ${live && me.owner && isOpen ? `<details class="wfmore"><summary>Owner, next step, payment approval</summary><form id="wf-own" class="wfform">
+          <label class="lab" for="wf-o">Who does it</label><select class="in" id="wf-o"><option value="pa" ${t.owner !== 'josh' ? 'selected' : ''} ${PF.route(t).locked ? 'disabled' : ''}>${esc(NOTIFY.name || 'PA')}</option><option value="josh" ${t.owner === 'josh' ? 'selected' : ''}>Josh</option></select>
+          <label class="lab" for="wf-na">Next step</label><input class="in" id="wf-na" maxlength="300" value="${esc(t.nextAction || '')}">
+          <label class="urgent" style="margin-top:10px"><input type="checkbox" id="wf-pay" ${t.needsApproval ? 'checked' : ''}> It includes a payment: ${esc(NOTIFY.name || 'the PA')} pays only after I approve</label>
+          <div class="row"><button class="btn" type="submit">Save</button></div></form></details>` : ''}
+      <form class="wfform${hid('wf-snf')}" id="wf-snf"><label class="lab" for="wf-until">Snooze until</label><input class="in" type="date" id="wf-until" min="${min}">
+        <label class="lab" for="wf-snr">Why (needed if it is past the due date)</label><input class="in" id="wf-snr" maxlength="300">
+        <div class="row"><button class="btn primary" type="submit">Snooze</button>${t.snooze ? btn('wf-unsn', 'End snooze') : ''}</div></form>
+      <form class="wfform${hid('wf-hjf')}" id="wf-hjf"><label class="lab" for="wf-hjr">Why is it for Josh? (for example: it is about an AI tool)</label><input class="in" id="wf-hjr" maxlength="300">
+        <div class="row"><button class="btn primary" type="submit">Hand it to Josh</button></div></form>
+      <form class="wfform${hid('wf-blf')}" id="wf-blf"><label class="lab" for="wf-br">What is it waiting on?</label><input class="in" id="wf-br" maxlength="300" placeholder="e.g. The agent still has to send the release note">
+        <label class="lab" for="wf-bw">Waiting on who (optional)</label><input class="in" id="wf-bw" maxlength="120">
+        <label class="lab" for="wf-bf">Chase them on (empty = in 2 days)</label><input class="in" type="date" id="wf-bf" min="${min}">
+        <div class="row"><button class="btn primary" type="submit">Flag as blocked</button></div></form>
+      <form class="wfform${hid('wf-done')}" id="wf-done"><label class="lab" for="wf-out">Outcome</label><select class="in" id="wf-out"><option value="">Pick one…</option>${Object.entries(PF.OUTCOMES).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select>
+        <label class="lab" for="wf-note">What you found or did</label><textarea class="in" id="wf-note" rows="2" maxlength="2000"></textarea>
+        <label class="lab" for="wf-ref">Proof: a reference number</label><input class="in" id="wf-ref" maxlength="120">
+        <label class="lab" for="wf-link">…or a link</label><input class="in" id="wf-link" maxlength="500">
+        <p class="busy" style="margin:6px 0">${t.files ? `${pl(t.files, 'file')} attached to this task count as proof too.` : 'Or attach a photo or PDF above, then come back here.'}</p>
+        <div class="row"><button class="btn primary" type="submit">Mark done</button></div></form>
+      <p class="err" id="wf-err" role="alert">${esc(wfMsg)}</p></div>`;
+  }
+  function wireWf(t) {
+    if (!$('#wf')) return;
+    // a live update redraws the drawer: typed values come back through data-dirty (drawDrawer), the open form and message through wfForm/wfMsg
+    $('#wf').querySelectorAll('input, textarea, select').forEach(x => x.addEventListener('input', () => { x.dataset.dirty = '1'; }));
+    const err = m => { wfMsg = m; const e = $('#wf-err'); if (e) e.textContent = m; };
+    const run = async (action, opts, btn) => {
+      if (btn) btn.disabled = true;
+      try { await wfAct(tasks.find(x => x.id === t.id) || t, action, opts); wfForm = ''; wfMsg = ''; const e = $('#wf-err'); if (e) e.textContent = ''; }
+      catch (x) { err(x.message || x.code); if (btn) btn.disabled = false; }
+    };
+    const show = id => { wfForm = wfForm === id.slice(1) ? '' : id.slice(1); ['#wf-snf', '#wf-blf', '#wf-done', '#wf-hjf'].forEach(k => $(k).classList.toggle('hidden', k.slice(1) !== wfForm)); };
+    const on = (id, fn) => { const b = $(id); if (b) b.onclick = () => fn(b); };
+    on('#wf-ack', b => run('acknowledge', {}, b)); on('#wf-start', b => run('start', {}, b)); on('#wf-unb', b => run('unblock', {}, b));
+    on('#wf-ok', b => run('approve', {}, b)); on('#wf-unsn', b => run('unsnooze', {}, b));
+    on('#wf-keep', b => run('confirmRoute', {}, b)); on('#wf-give', b => run('giveToPA', {}, b)); on('#wf-hj', () => show('#wf-hjf'));
+    $('#wf-hjf').onsubmit = e => { e.preventDefault(); run('handToJosh', { reason: $('#wf-hjr').value }); };
+    on('#wf-sn', () => show('#wf-snf')); on('#wf-bl', () => show('#wf-blf')); on('#wf-dn', () => show('#wf-done'));
+    $('#wf-snf').onsubmit = e => { e.preventDefault(); run('snooze', { until: $('#wf-until').value, reason: $('#wf-snr').value }); };
+    $('#wf-blf').onsubmit = e => { e.preventDefault(); run('block', { reason: $('#wf-br').value, waitingOn: $('#wf-bw').value, followUp: $('#wf-bf').value }); };
+    $('#wf-done').onsubmit = e => { e.preventDefault(); const c = tasks.find(x => x.id === t.id) || t;
+      run('done', { outcome: $('#wf-out').value, note: $('#wf-note').value, ref: $('#wf-ref').value, link: $('#wf-link').value, files: c.files || 0 }); };
+    if ($('#wf-own')) $('#wf-own').onsubmit = async e => {
+      e.preventDefault();
+      const owner = PF.route(t).locked ? 'josh' : $('#wf-o').value;
+      try { await col.doc(t.id).update({ owner, routeChecked: true, nextAction: $('#wf-na').value.trim(), needsApproval: $('#wf-pay').checked, updates: firebase.firestore.FieldValue.arrayUnion(entry('', { kind: 'edit' })), ...stamp() }); }
+      catch (x) { err('Not saved: ' + (x.code || x.message)); }
+    };
+  }
+
+  // review queue: suggestions captured by hand from emails or repeated work; Josh accepts, edits or rejects
+  const taskLike = () => tasks.map(t => ({ id: t.id, title: t.title, counterparty: t.payee || '', due: t.due || '', source: t.source || null }));
+  function intakeCard(q) {
+    const own = me.owner && !PREVIEW, dup = q.maybeDuplicateOf && ((intake || []).find(x => x.id === q.maybeDuplicateOf) || tasks.find(x => x.id === q.maybeDuplicateOf));
+    const when = q.recurrence ? `${esc(PF.EVERY[q.recurrence.every] || '')} from ${esc(fmtDay(q.recurrence.first))}` : q.due ? esc(fmtDay(q.due) + ' ' + q.due.slice(0, 4)) : '';
+    const f = wfEdit === q.id ? `<form class="wfform" data-ied="${esc(q.id)}">
+        <label class="lab">Title</label><input class="in" name="title" maxlength="160" value="${esc(q.title)}">
+        <label class="lab">Next step</label><input class="in" name="nextAction" maxlength="300" value="${esc(q.nextAction)}">
+        <label class="lab">Not sure about</label><input class="in" name="uncertainty" maxlength="500" value="${esc(q.uncertainty)}">
+        ${q.recurrence ? '' : `<label class="lab">Due</label><input class="in" type="date" name="due" value="${esc(q.due)}">`}
+        <label class="lab">Who does it</label><select class="in" name="owner"><option value="pa" ${q.owner === 'pa' ? 'selected' : ''} ${q.ownerLocked ? 'disabled' : ''}>${esc(NOTIFY.name || 'PA')}${q.ownerLocked ? ' (not for AI work)' : ''}</option><option value="josh" ${q.owner === 'josh' ? 'selected' : ''}>Josh</option></select>
+        <div class="row"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-ia="x">Cancel</button></div></form>`
+      : wfRej === q.id ? `<form class="wfform" data-irj="${esc(q.id)}"><label class="lab">Why reject it? (kept, so the same email is not suggested again)</label><input class="in" name="reason" maxlength="300">
+        <div class="row"><button class="btn danger" type="submit">Reject</button><button class="btn" type="button" data-ia="x">Cancel</button></div></form>`
+      : own ? `<div class="row"><button class="btn ok" type="button" data-ia="ok">Accept${q.recurrence ? ' as repeated work' : ''}</button><button class="btn" type="button" data-ia="ed">Edit</button><button class="btn danger" type="button" data-ia="rj">Reject…</button></div>` : '';
+    return `<li class="wfq" data-iq="${esc(q.id)}"><b>${esc(q.title)}</b>
+      <div class="meta">${q.owner === 'josh' ? '<span class="chip wfj">For Josh</span>' : `<span class="chip cat">${esc(NOTIFY.name || 'PA')}</span>`}<span class="chip ${q.confidence === 'low' ? 'late' : q.confidence === 'high' ? 'ack' : 'soon'}">${esc(q.confidence)} confidence</span>${when ? `<span class="chip">${when}</span>` : ''}${PF.isPayment(q) ? '<span class="chip soon">Payment: Josh approves first</span>' : ''}${dup ? `<span class="chip late">Maybe the same as “${esc(dup.title)}”</span>` : ''}</div>
+      <p class="rs"><b>Next step:</b> ${esc(q.nextAction)}</p>${q.uncertainty ? `<p class="rs"><b>Not sure about:</b> ${esc(q.uncertainty)}</p>` : ''}
+      <p class="rs"><b>From:</b> ${esc(q.source.kind === 'recurring' ? 'Repeated work' : q.source.kind === 'email' ? 'Email' : 'Other')}${q.source.subject ? ' “' + esc(q.source.subject) + '”' : ''} · <span class="chip">${esc(q.source.ref)}</span> · ${esc(q.routeReason)}</p>${f}</li>`;
+  }
+  function drawIntake() {
+    const box = $('#v-intake'); if (!box) return;
+    if (!intake) { box.innerHTML = '<p class="loading">Loading the review queue…</p>'; return; }
+    const waiting = intake.filter(q => q.state === 'waiting').sort((a, b) => String(a.capturedAt).localeCompare(String(b.capturedAt)));
+    const done = intake.filter(q => q.state !== 'waiting').sort((a, b) => String(b.reviewedAt).localeCompare(String(a.reviewedAt))).slice(0, 30);
+    box.innerHTML = `${PREVIEW ? '' : `<div class="box"><div class="boxh"><h3>Capture something to do</h3></div>
+        <p class="rs" style="margin:-4px 0 10px;color:var(--muted);font-size:13.5px">From an email, a call or anything that came up. Josh reviews it before it becomes a task. The same email twice, or the same job in other words, is refused.</p>
+        <form class="rpform" id="i-form">
+          <div class="wide"><label class="lab" for="i-title">What needs doing</label><input class="in" id="i-title" maxlength="160"></div>
+          <div><label class="lab" for="i-kind">Came from</label><select class="in" id="i-kind"><option value="email">Email</option><option value="recurring">Repeated work</option><option value="manual">Other</option></select></div>
+          <div><label class="lab" for="i-ref">Where exactly (email subject and date, or a link)</label><input class="in" id="i-ref" maxlength="300"></div>
+          <div class="wide"><label class="lab" for="i-next">Next step</label><input class="in" id="i-next" maxlength="300"></div>
+          <div class="wide"><label class="lab" for="i-unsure">What we are not sure about</label><input class="in" id="i-unsure" maxlength="500" placeholder="e.g. Not clear whether it was already paid"></div>
+          <div><label class="lab" for="i-who">Who it is about (optional)</label><input class="in" id="i-who" maxlength="120" list="payees"></div>
+          <div><label class="lab" for="i-ai">Is it about AI (AI tools, bots, automations)?</label><select class="in" id="i-ai"><option value="">Pick one…</option><option value="no">No</option><option value="unsure">Not sure</option><option value="yes">Yes</option></select></div>
+          <div><label class="lab" for="i-conf">How sure</label><select class="in" id="i-conf"><option>medium</option><option>low</option><option>high</option></select></div>
+          <div><label class="lab" for="i-due">Due date</label><input class="in" type="date" id="i-due"></div>
+          <div><label class="lab" for="i-every">…or repeats</label><select class="in" id="i-every"><option value="">Does not repeat</option>${Object.entries(PF.EVERY).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select></div>
+          <div><label class="lab" for="i-cat">Type</label><select class="in" id="i-cat">${CATS.map(c => `<option>${esc(c)}</option>`).join('')}</select></div>
+          <div><label class="urgent" style="margin-top:22px"><input type="checkbox" id="i-pay"> Includes a payment</label></div>
+          <div class="wide row"><button class="btn primary" type="submit" id="i-go">Add to the review queue</button><span class="err" id="i-err" role="alert">${esc(wfCapErr)}</span></div>
+        </form></div>`}
+      <div class="box"><div class="boxh"><h3>Waiting for Josh (${waiting.length})</h3></div>
+        ${intakeErr ? `<p class="empty">Could not load the queue (${esc(intakeErr)}). The database rules may not be published yet.</p>` : ''}
+        ${waiting.length ? `<ul class="rlist wflist">${waiting.map(intakeCard).join('')}</ul>` : '<p class="empty">Nothing waiting.</p>'}</div>
+      <div class="box"><div class="boxh"><h3>Reviewed lately</h3></div>${done.length ? `<ul class="rlist">${done.map(q => `<li><div><b>${esc(q.title)}</b><div class="rs">${q.state === 'accepted' ? 'Accepted' : 'Rejected: ' + esc(q.rejectReason || '')} · ${esc(ago(q.reviewedAt))}</div></div></li>`).join('')}</ul>` : '<p class="empty">None yet.</p>'}</div>`;
+    wfCapErr = '';
+    if ($('#i-form')) $('#i-form').onsubmit = async e => {
+      e.preventDefault();
+      const every = $('#i-every').value, due = $('#i-due').value, ai = $('#i-ai').value;
+      if (!ai) { $('#i-err').textContent = 'Say whether it is about AI. If you are not sure, pick "Not sure" and Josh checks it first.'; return; }
+      const input = { title: $('#i-title').value, category: $('#i-cat').value, counterparty: $('#i-who').value.trim(), payment: $('#i-pay').checked,
+        source: { kind: $('#i-kind').value, ref: $('#i-ref').value, receivedAt: isoDay(new Date()) }, nextAction: $('#i-next').value, uncertainty: $('#i-unsure').value,
+        aiAnswer: ai, confidence: $('#i-conf').value, due: every ? '' : due, recurrence: every ? { every, first: due, lead: 5 } : null };
+      const r = PF.intake(intake, input, wfCtx(), taskLike());
+      if (!r.ok) { $('#i-err').textContent = r.problems.join(' ') + (every && !due ? ' For repeated work the due date is the first one.' : ''); return; }
+      const why = PF.mayWriteIntake(wfWho(), null, r.item); if (why) { $('#i-err').textContent = why; return; }
+      $('#i-go').disabled = true;
+      try { await icol.doc(r.item.id).set(r.item); wfCapErr = r.item.maybeDuplicateOf ? 'Added. It may be a duplicate, so Josh will decide.' : 'Added. ' + r.item.routeReason; drawIntake(); }
+      catch (x) { $('#i-err').textContent = 'Not saved: ' + (x.code || x.message); $('#i-go').disabled = false; }
+    };
+    const list = box.querySelector('.wflist'); if (!list) return;
+    list.onclick = async e => {
+      const b = e.target.closest('[data-ia]'); if (!b) return;
+      const q = intake.find(x => x.id === b.closest('[data-iq]').dataset.iq); if (!q) return;
+      if (b.dataset.ia === 'x') { wfEdit = wfRej = ''; drawIntake(); return; }
+      if (b.dataset.ia === 'ed') { wfEdit = q.id; wfRej = ''; drawIntake(); return; }
+      if (b.dataset.ia === 'rj') { wfRej = q.id; wfEdit = ''; drawIntake(); return; }
+      if (b.dataset.ia === 'ok') { b.disabled = true; try { await wfAccept(q); } catch (x) { alert('Not accepted: ' + (x.code || x.message)); b.disabled = false; } }
+    };
+    list.onsubmit = async e => {
+      e.preventDefault();
+      const f = e.target, v = Object.fromEntries(new FormData(f).entries());
+      const q = intake.find(x => x.id === (f.dataset.ied || f.dataset.irj)); if (!q) return;
+      try {
+        const nq = f.dataset.ied ? PF.editSuggestion(q, { title: v.title.trim(), nextAction: v.nextAction.trim(), uncertainty: v.uncertainty.trim(), owner: v.owner || q.owner, ...('due' in v ? { due: v.due } : {}) }, wfCtx())
+          : PF.rejectSuggestion(q, v.reason, wfCtx());
+        await icol.doc(q.id).set(nq); wfEdit = wfRej = '';
+      } catch (x) { alert(x.message || x.code); }
+    };
+  }
+  async function wfAccept(q) {
+    const r = PF.acceptSuggestion(q, wfCtx()), now = new Date().toISOString();
+    // accepted in another window (or a second click) already? Then do nothing twice.
+    const cur = await icol.doc(q.id).get();
+    if (cur.exists && (cur.data() || {}).state !== 'waiting') throw new Error('Already reviewed.');
+    if (r.task && (await col.doc(r.task.id).get()).exists) { await icol.doc(q.id).set({ ...r.item, taskId: r.task.id }); return now; }
+    if (r.rule && (await rpcol.doc(r.rule.id).get()).exists) { await icol.doc(q.id).set({ ...r.item, ruleId: r.rule.id }); return now; }
+    if (r.task) {
+      const t = { ...r.task, createdName: me.name, amount: 0, place: '', paidOn: '', payRef: '', files: 0, cc: [], ownerWhy: q.routeReason,
+        updates: r.task.updates.map(u => ({ ...u, name: me.name })), ...stamp() };
+      delete t.id;
+      await col.doc(r.task.id).set(t);
+      await icol.doc(q.id).set({ ...r.item, taskId: r.task.id });
+      if (t.owner !== 'josh') notifyPA(r.task.id, t).catch(() => {});
+    } else {
+      const rule = { ...r.rule, cat: r.rule.cat || 'Other', amount: 0, place: '', cc: [], ...stamp() }; delete rule.id;
+      await rpcol.doc(r.rule.id).set(rule);
+      await icol.doc(q.id).set({ ...r.item, ruleId: r.rule.id });
+    }
+    return now;
+  }
+
+  // overview: what is due, late, blocked, waiting for Josh's check, done; and the reminder log
+  function drawFlow() {
+    const box = $('#v-flow'); if (!box) return;
+    const live = tasks.filter(t => !cxOf(t));
+    const b = PF.buckets(live, Date.now());
+    const approvals = live.filter(t => wfOpen(t) && t.needsApproval && !t.approval);
+    const forJosh = live.filter(t => wfOpen(t) && t.owner === 'josh');
+    const toCheck = PF.routingToCheck(live);
+    const row = t => `<li data-open="${esc(t.id)}"><div><b>${esc(t.title)}</b><div class="meta">${dueChip(t)}${t.owner === 'josh' ? '<span class="chip wfj">For Josh</span>' : ''}${t.blocked && wfOpen(t) ? `<span class="chip late">Blocked: ${esc(t.blocked.reason)}</span>` : ''}${t.evidence && t.status === 'done' ? `<span class="chip ack">${esc(PF.OUTCOMES[t.evidence.outcome] || '')}</span>` : ''}</div></div></li>`;
+    const sec = (name, list, note) => `<div class="box"><div class="boxh"><h3>${name} (${list.length})</h3></div>${note ? `<p class="rs" style="margin:-4px 0 8px;color:var(--muted);font-size:13px">${note}</p>` : ''}${list.length ? `<ul class="rlist wfrows">${list.slice(0, 40).map(row).join('')}</ul>` : '<p class="empty">None.</p>'}</div>`;
+    const recent = dlog.slice().sort((x, y) => String(y.at).localeCompare(String(x.at)));
+    const lastRun = recent[0] && recent[0].at;
+    box.innerHTML = `<div class="wfgrid">
+        ${toCheck.length || me.owner ? sec('Routing to check', toCheck, 'Might be about AI, or handed to Josh. Open one to keep it or give it to ' + esc(NOTIFY.name || 'the PA') + '.') : ''}${sec('Overdue', b.overdue)}${sec('Due in the next 3 days', b.dueSoon)}${sec('Blocked', b.blocked, 'Still In progress on the board.')}
+        ${sec('Done, waiting for Josh to check', b.awaiting, me.owner ? 'Open one to give it a thumbs up or send it back.' : '')}${sec('Payments waiting for Josh\'s approval', approvals)}${sec('Not acknowledged yet', b.unacknowledged)}
+        ${sec('For Josh (AI and other)', forJosh)}${sec('Snoozed', b.snoozed)}${sec('Done and checked', b.completed.slice(0, 20))}</div>
+      <div class="box"><div class="boxh"><h3>Reminders and deliveries</h3></div>
+        <p class="rs" style="margin:-4px 0 8px;color:var(--muted);font-size:13px">${lastRun ? `Last entry ${esc(ago(lastRun))}.` : 'Nothing logged yet: the reminder script is not running.'} “dry-run” means it would have been sent, but nothing was.</p>
+        ${dlogErr ? `<p class="empty">Could not load the log (${esc(dlogErr)}).</p>` : ''}
+        ${recent.length ? `<table class="wftab"><tr><th>When</th><th>To</th><th>What</th><th>Result</th><th>Seen</th></tr>${recent.slice(0, 60).map(e => `<tr><td>${esc(ago(e.at))}</td><td>${esc(e.to === 'josh' ? 'Josh' : NOTIFY.name || 'PA')}</td><td>${esc(e.text || e.kind)}</td><td class="st-${esc(e.status)}">${esc(e.status)}${e.attempt ? ' · try ' + e.attempt : ''}${e.error ? ' · ' + esc(e.error) : ''}</td><td>${e.ackAt ? esc(ago(e.ackAt)) : ''}</td></tr>`).join('')}</table>` : ''}
+      </div>`;
+    box.onclick = e => { const r = e.target.closest('[data-open]'); if (r) openDrawer(r.dataset.open); };
+  }
+
   // menu along the top or down the left, remembered in this browser
   function navSide(on) {
     document.body.classList.toggle('sidenav', on);
@@ -1262,10 +1570,12 @@ table.t tbody tr:hover td { background: var(--panel2); }
     $('#v-repeat').classList.toggle('hidden', v !== 'repeat');
     $('#v-lease').classList.toggle('hidden', v !== 'lease');
     $('#v-prop').classList.toggle('hidden', v !== 'prop');
+    $('#v-intake').classList.toggle('hidden', v !== 'intake');
+    $('#v-flow').classList.toggle('hidden', v !== 'flow');
     try { history.replaceState(null, '', v === 'board' ? location.pathname : '#' + v); } catch (x) { /* fine */ }
     render();
   }
-  function render() { draw(); if (view === 'pay') drawPay(); if (view === 'recap') drawRecap(); if (view === 'rent') drawRent(); if (view === 'repeat') drawRepeats(); if (view === 'lease') drawLeases(); if (view === 'prop') drawProps(); }
+  function render() { draw(); if (view === 'pay') drawPay(); if (view === 'recap') drawRecap(); if (view === 'rent') drawRent(); if (view === 'repeat') drawRepeats(); if (view === 'lease') drawLeases(); if (view === 'prop') drawProps(); if (WF && view === 'intake') drawIntake(); if (WF && view === 'flow') drawFlow(); }
   // Payments page: upload an invoice straight from here (same as attaching one on the Board).
   document.addEventListener('change', e => { const id = e.target && e.target.id; if (['p-files', 'b-files', 'p-cam', 'b-cam'].includes(id)) quickInvoice([...e.target.files], e.target); if (id === 'j-files' || id === 'j-cam') sendDoc([...e.target.files], e.target); });
   let payMsg = '';
@@ -1305,6 +1615,7 @@ table.t tbody tr:hover td { background: var(--panel2); }
     return got ? `${NOTIFY.name || 'Your PA'} gets an email (within 5 minutes).` : '';
   }
   async function notifyPA(taskId, t) {
+    if (WF && t && t.owner === 'josh') return ''; // Josh's own work (AI items): the PA is not emailed
     const pa = low(NOTIFY.pa || NOTIFY.email || '');
     if (!pa || pa === me.email || PREVIEW) return '';
     const who = me.name || 'Josh';
